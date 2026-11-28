@@ -20,7 +20,7 @@ type Props = {
 
 async function SaleSection({ id }: { id: string }) {
   const supabase = await createServerClient()
-  const [{ data: h }, { data: linked }, { suggestions }] = await Promise.all([
+  const [{ data: h }, { data: linked }, { data: saleRow }, { suggestions }] = await Promise.all([
     supabase
       .from('harvest_stats')
       .select(
@@ -29,6 +29,7 @@ async function SaleSection({ id }: { id: string }) {
       .eq('id', id)
       .maybeSingle(),
     supabase.from('market_rates').select('market_name, rate').eq('harvest_id', id).eq('source', 'sale_form').maybeSingle(),
+    supabase.from('sales').select('notes').eq('harvest_id', id).maybeSingle(),
     loadSuggestions(supabase),
   ])
   if (!h) return null
@@ -60,6 +61,7 @@ async function SaleSection({ id }: { id: string }) {
     sale_market_name: h.market_name_sold as string | null,
     buyer: h.buyer as string | null,
     transport_cost: h.transport_cost as number,
+    sale_notes: (saleRow?.notes as string | null) ?? null,
   }
   return (
     <div className="space-y-3">
@@ -77,7 +79,7 @@ async function SaleSection({ id }: { id: string }) {
         }}
       />
       <SaleForm
-        key={`${h.sale_date}|${h.sale_rate}|${h.market_name_sold}|${h.buyer}|${h.transport_cost}`}
+        key={`${h.sale_date}|${h.sale_rate}|${h.market_name_sold}|${h.buyer}|${h.transport_cost}|${saleRow?.notes}`}
         {...common}
         defaults={defaults}
         marketDefaults={linked ? { market_name: linked.market_name, market_rate: linked.rate } : undefined}
