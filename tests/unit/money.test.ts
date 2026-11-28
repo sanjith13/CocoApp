@@ -1,4 +1,4 @@
-import { perUnit, rankFarms, splitByAcreage, toQuarterly, topCategories, type FarmYearRow } from '@/lib/domain/money'
+import { moneyYears, parseYear, perUnit, rankFarms, splitByAcreage, toQuarterly, topCategories, type FarmYearRow } from '@/lib/domain/money'
 
 const sum = (xs: { amount: number }[]) => Math.round(xs.reduce((s, x) => s + x.amount * 100, 0)) / 100
 
@@ -125,5 +125,18 @@ describe('rankFarms', () => {
     expect(rankFarms(rows, 'profit_tree').map((x) => x.farm_name)).toEqual(['B', 'A'])
     expect(rankFarms(rows, 'revenue_acre')[0].farm_name).toBe('A')
     expect(rankFarms(rows, 'nuts_acre')[0].value).toBe(50)
+  })
+})
+
+describe('moneyYears / parseYear', () => {
+  it('lists distinct years plus current, newest first', () => {
+    expect(moneyYears(['2024-03-01', '2024-04-01', '2025-01-01'], 2026)).toEqual([2026, 2025, 2024])
+    expect(moneyYears([], 2026)).toEqual([2026])
+  })
+  it('falls back to current year when invalid', () => {
+    expect(parseYear('2025', 2026)).toBe(2025)
+    expect(parseYear('abc', 2026)).toBe(2026)
+    expect(parseYear('99999', 2026)).toBe(2026)
+    expect(parseYear(undefined, 2026)).toBe(2026)
   })
 })

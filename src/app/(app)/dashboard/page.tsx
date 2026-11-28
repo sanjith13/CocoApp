@@ -14,8 +14,11 @@ import {
   ProductionPanel,
   WeatherPanel,
 } from '@/components/dashboard/panels'
+import { MoneyPanel, type MoneyPatch, type MoneyPeriod } from '@/components/dashboard/MoneyPanel'
+import { parseYear, type RankSort } from '@/lib/domain/money'
+import { todayIST } from '@/lib/domain/dates'
 
-type SP = { farm?: string; tab?: string; unit?: string }
+type SP = { farm?: string; tab?: string; unit?: string; year?: string; sort?: string; period?: string }
 
 const TABS = [
   ['production', 'Production'],
@@ -23,13 +26,23 @@ const TABS = [
   ['fertilizer', 'Fertilizer'],
   ['market', 'Market'],
   ['pests', 'Pests'],
+  ['money', 'Money'],
 ] as const
 
-function href(sp: { farm: string | null; tab: string; unit: string }) {
+const SORTS: RankSort[] = ['profit_acre', 'profit_tree', 'revenue_acre', 'nuts_acre']
+
+type Cur = { farm: string | null; tab: string; unit: string; year: number; sort: RankSort; period: MoneyPeriod }
+
+function href(sp: Cur) {
   const p = new URLSearchParams()
   if (sp.farm) p.set('farm', sp.farm)
   p.set('tab', sp.tab)
   if (sp.tab === 'production') p.set('unit', sp.unit)
+  if (sp.tab === 'money') {
+    p.set('year', String(sp.year))
+    p.set('sort', sp.sort)
+    p.set('period', sp.period)
+  }
   return `/dashboard?${p.toString()}`
 }
 
@@ -92,7 +105,12 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   const farm = farms.some((f) => f.id === sp.farm) ? (sp.farm as string) : null
   const tab = TABS.some(([t]) => t === sp.tab) ? (sp.tab as string) : 'production'
   const unit = sp.unit === 'ton' ? 'ton' : 'nuts'
-  const cur = { farm, tab, unit }
+  const currentYear = Number(todayIST().slice(0, 4))
+  const year = parseYear(sp.year, currentYear)
+  const sort = SORTS.find((s) => s === sp.sort) ?? 'profit_acre'
+  const period: MoneyPeriod = sp.period === 'quarterly' ? 'quarterly' : 'monthly'
+  const cur: Cur = { farm, tab, unit, year, sort, period }
+  const moneyHref = (patch: MoneyPatch) => href({ ...cur, tab: 'money', ...patch })
   const fallback = <Loading />
   return (
     <div className="space-y-4">
@@ -126,12 +144,15 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
           </Link>
         </nav>
       )}
-      <Suspense key={`${tab}-${farm}-${unit}`} fallback={fallback}>
+      <Suspense key={`${tab}-${farm}-${unit}-${year}-${sort}-${period}`} fallback={fallback}>
         {tab === 'production' && <ProductionPanel farm={farm} unit={unit} />}
         {tab === 'weather' && <WeatherPanel farm={farm} />}
         {tab === 'fertilizer' && <FertilizerPanel farm={farm} />}
         {tab === 'market' && <MarketPanel farm={farm} />}
         {tab === 'pests' && <PestsPanel farm={farm} />}
+        {tab === 'money' && (
+          <MoneyPanel farm={farm} year={year} currentYear={currentYear} sort={sort} period={period} hrefFor={moneyHref} />
+        )}
       </Suspense>
     </div>
   )

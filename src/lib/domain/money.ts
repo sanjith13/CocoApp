@@ -114,3 +114,22 @@ export function rankFarms(rows: FarmYearRow[], sort: RankSort): RankedRow[] {
     return a.farm_name.localeCompare(b.farm_name)
   })
 }
+
+/** Distinct years from 'YYYY-MM-DD' month strings plus the current year, newest first. */
+export function moneyYears(months: string[], currentYear: number): number[] {
+  const ys = new Set<number>([currentYear])
+  for (const m of months) {
+    const y = Number(m.slice(0, 4))
+    if (Number.isInteger(y)) ys.add(y)
+  }
+  return [...ys].sort((a, b) => b - a)
+}
+
+/** A 4-digit year in 1990..2100, else the current year. */
+export function parseYear(v: string | undefined, currentYear: number): number {
+  if (v && /^\d{4}$/.test(v)) {
+    const y = Number(v)
+    if (y >= 1990 && y <= 2100) return y
+  }
+  return currentYear
+}
