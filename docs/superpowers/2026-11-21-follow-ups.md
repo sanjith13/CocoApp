@@ -33,3 +33,13 @@ Deferred minors from SDD reviews:
 - Untranslated: "Harvest not found.", "No harvests yet…", nut/ton unit labels, report row labels (Grades / Sold on / Buyer).
 - Report: mudi quantity shown as mudi while change % uses billable nuts; no tests for sold-ton / null expectedAtSale report rows.
 - Sale notes not in report snapshot; extra `sales` query for notes on harvest page.
+
+## Phase 2 piece 2 — shared expenses & money dashboard (2026-11-28)
+
+Live: migration 0013 applied 2026-11-28; backup `_bak_0013_expenses` (was empty) — drop with the 0012 backups.
+Deferred minors from SDD reviews:
+- Farm delete leaves an expense whose shares are gone but whose amount still counts in expenses-page totals (no farm-delete UI today).
+- Non-numeric share amount string to save_expense gives a raw cast error (app form can't send one).
+- /expenses "Profit this year" counts all farms; Money tab "All" counts active farms only (by design) — totals differ once a farm with expenses is deactivated.
+- Save enabled with 0 farms ticked (server rejects cleanly); no tests for inactive-farm save / nonexistent farm uuid / p_notes passthrough.
+- Money tab: years with only inactive-farm data show as pills; pie colours repeat after 5 slices; chart legend labels English-only; parseYear boundary tests.
