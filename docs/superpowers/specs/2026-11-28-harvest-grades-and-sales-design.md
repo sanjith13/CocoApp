@@ -82,7 +82,8 @@ RLS: owner via harvest → farm → user, same pattern as `harvests` policy (`(s
 ### Migration of existing data (`0012_...`)
 - `large_mudi = mudi_count`, `large_loose = extra_nuts`, small = 0.
 - Each harvest with `sale_rate not null` ⇒ sales row with `sale_date = harvest_date`, `rate = sale_rate`,
-  transport 0. Linked `market_rates` rows with `source='harvest_form'` are deleted (see "Sale rate vs market rate").
+  transport 0, market_name from the linked `harvest_form` row. Then all `harvest_form` rows are relabelled
+  `source='manual'`, `harvest_id = null` (kept as market history; see "Sale rate vs market rate").
 - Must run cleanly on the live DB (few rows) and in PGlite tests.
 
 ## Revenue & profit semantics
@@ -146,9 +147,10 @@ Views must be dropped/recreated in dependency order in the new migration.
 The sale rate is the price fixed with the trader, not a market observation. The sale form writes **only** to `sales`.
 Harvest and sale forms get an optional separate field "Today's market rate" (market picker + rate) that writes a
 `market_rates` row (`source='harvest_form'` or new `'sale_form'`). Leaving it blank writes nothing.
-Migration: existing `market_rates` rows with `source='harvest_form'` were trader prices, so they move into `sales`
-(already there via `sale_rate`) and are **deleted** from `market_rates` — *my call, owner may override* — so market
-history holds only real market observations.
+Migration: existing `market_rates` rows with `source='harvest_form'` are the only market history the app has
+(13 Kangayam rates, 2024-09 to 2026-11). **Owner decision 2026-11-28 (after live check): keep them as market history**,
+relabelled `source='manual'` with `harvest_id = null`. Their sale rates are also copied into `sales` (via `sale_rate`).
+Only new sale prices stay out of market history.
 
 ## Calls made after builder check (owner may correct)
 
