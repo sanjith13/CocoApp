@@ -1,9 +1,8 @@
 import { z } from 'zod'
+import { toCents } from '../domain/money'
 import { blankToUndefined, isoDate, num, optionalText } from './common'
 
 export const EXPENSE_CATEGORIES = ['labour', 'fertilizer', 'pesticide', 'irrigation', 'transport', 'equipment', 'other'] as const
-
-const cents = (n: number) => Math.round(n * 100)
 
 // Input is the raw form as a plain object. The action must pass
 // `{ ...Object.fromEntries(form), farm_id: form.getAll('farm_id') }` so repeated `farm_id`
@@ -45,12 +44,12 @@ export const expenseSchema = z
         shares.push({ farm_id: id, amount: ids.length === 1 ? amount : 0 })
         continue
       }
-      const n = Number(text)
-      if (!Number.isFinite(n) || n < 0) return fail('shares', 'Each share must be 0 or more')
-      if (Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) return fail('shares', 'Shares can have at most 2 decimals')
-      shares.push({ farm_id: id, amount: Math.round(n * 100) / 100 })
+      if (!/^\d+(\.\d{1,2})?$/.test(String(text).trim())) {
+        return fail('shares', 'Shares must be 0 or more, with at most 2 decimals')
+      }
+      shares.push({ farm_id: id, amount: toCents(Number(text)) / 100 })
     }
-    if (shares.reduce((s, x) => s + cents(x.amount), 0) !== cents(amount)) {
+    if (shares.reduce((s, x) => s + toCents(x.amount), 0) !== toCents(amount)) {
       return fail('shares', 'Shares must add up to the total')
     }
     return { date: rest.date, category: rest.category, amount, notes: rest.notes, shares }

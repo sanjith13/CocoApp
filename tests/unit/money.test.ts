@@ -44,6 +44,13 @@ describe('splitByAcreage', () => {
     expect(r.find((x) => x.farm_id === 'a')!.amount).toBe(33.34)
     expect(sum(r)).toBe(100)
   })
+  it('never returns a negative share when rounding overshoots', () => {
+    for (const [total, n] of [[0.03, 5], [0.01, 3], [0.02, 7]] as const) {
+      const r = splitByAcreage(total, Array.from({ length: n }, (_, i) => ({ id: 'f' + i, name: 'F' + i, acreage: 1 })))
+      expect(r.every((x) => x.amount >= 0)).toBe(true)
+      expect(sum(r)).toBe(total)
+    }
+  })
   it('returns [] for no farms', () => {
     expect(splitByAcreage(100, [])).toEqual([])
   })

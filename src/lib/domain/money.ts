@@ -1,6 +1,6 @@
 // Pure helpers for splitting shared expenses and shaping money-dashboard data.
 
-const toCents = (n: number) => Math.round(n * 100)
+export const toCents = (n: number) => Math.round(n * 100)
 const round2 = (n: number) => Math.round(n * 100) / 100
 
 export type SplitFarm = { id: string; name: string; acreage: number }
@@ -22,7 +22,20 @@ export function splitByAcreage(total: number, farms: SplitFarm[]): { farm_id: st
   for (let i = 1; i < farms.length; i++) {
     if (weights[i] > weights[target] || (weights[i] === weights[target] && farms[i].name < farms[target].name)) target = i
   }
-  cents[target] += remainder
+  if (remainder >= 0 || cents[target] + remainder >= 0) {
+    cents[target] += remainder
+  } else {
+    // Rounding overshot the total by more than the target holds: take the excess cents one at a
+    // time from the largest shares (ties by name) so no share goes below 0.
+    for (let left = -remainder; left > 0; left--) {
+      let big = -1
+      for (let i = 0; i < farms.length; i++) {
+        if (cents[i] <= 0) continue
+        if (big === -1 || cents[i] > cents[big] || (cents[i] === cents[big] && farms[i].name < farms[big].name)) big = i
+      }
+      cents[big]--
+    }
+  }
 
   return farms.map((f, i) => ({ farm_id: f.id, amount: cents[i] / 100 }))
 }
