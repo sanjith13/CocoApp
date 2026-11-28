@@ -90,7 +90,7 @@ describe('harvest_weather', () => {
     const { u, farm } = await setup()
     const h = await t.asUser(u, (tx) =>
       tx.query<{ id: string }>(
-        `insert into harvests(farm_id, harvest_date, method, mudi_count) values ($1, '2025-06-30', 'mudi', 10) returning id`,
+        `insert into harvests(farm_id, harvest_date, method, large_mudi) values ($1, '2025-06-30', 'mudi', 10) returning id`,
         [farm],
       ),
     )

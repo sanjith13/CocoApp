@@ -34,7 +34,7 @@ test('production_monthly never mixes methods', async () => {
   const u = await t.createUser()
   const farm = await farmFor(u)
   await t.asUser(u, async (tx) => {
-    await tx.query(`insert into harvests(farm_id, harvest_date, method, mudi_count) values ($1, '2025-03-05', 'mudi', 2)`, [farm])
+    await tx.query(`insert into harvests(farm_id, harvest_date, method, large_mudi) values ($1, '2025-03-05', 'mudi', 2)`, [farm])
     await tx.query(`insert into harvests(farm_id, harvest_date, method, weight_ton) values ($1, '2025-03-20', 'ton', 1.5)`, [farm])
   })
   const r = await t.asUser(u, (tx) =>
@@ -57,33 +57,33 @@ test('dashboard_kpis sums trees and YTD revenue per user, sold harvests only', a
   await setTrees(f2, '2020-01-01', 300)
   await setTrees(fo, '2020-01-01', 999)
   const y = istYear()
+  const sell = async (tx: { query: (q: string, p?: unknown[]) => Promise<{ rows: Row[] }> }, farm: string, date: string, col: string, qty: number, rate: number, transport = 0, saleDate = date) => {
+    const h = await tx.query(
+      `insert into harvests(farm_id, harvest_date, method, ${col}) values ($1, $2, $3, $4) returning id`,
+      [farm, date, col === 'weight_ton' ? 'ton' : 'mudi', qty],
+    )
+    await tx.query(`insert into sales(harvest_id, sale_date, rate, transport_cost) values ($1, $2, $3, $4)`, [
+      h.rows[0].id, saleDate, rate, transport,
+    ])
+  }
   await t.asUser(u, async (tx) => {
-    // 200 nuts * 10 = 2000
-    await tx.query(
-      `insert into harvests(farm_id, harvest_date, method, mudi_count, sale_rate) values ($1, $2, 'mudi', 1, 10)`,
-      [f1, `${y}-01-02`],
-    )
+    // 200 nuts * 10 = 2000, less 100 transport = 1900
+    await sell(tx, f1, `${y}-01-02`, 'large_mudi', 1, 10, 100)
     // unsold
-    await tx.query(`insert into harvests(farm_id, harvest_date, method, mudi_count) values ($1, $2, 'mudi', 5)`, [f2, `${y}-01-03`])
+    await tx.query(`insert into harvests(farm_id, harvest_date, method, large_mudi) values ($1, $2, 'mudi', 5)`, [f2, `${y}-01-03`])
     // last year
-    await tx.query(
-      `insert into harvests(farm_id, harvest_date, method, weight_ton, sale_rate) values ($1, $2, 'ton', 2, 100)`,
-      [f2, `${y - 1}-06-01`],
-    )
+    await sell(tx, f2, `${y - 1}-06-01`, 'weight_ton', 2, 100)
     await tx.query(`insert into market_rates(market_name, date, rate_type, rate) values ('K', '2025-01-01', 'copra_per_kg', 130)`)
   })
-  await t.asUser(other, (tx) =>
-    tx.query(
-      `insert into harvests(farm_id, harvest_date, method, mudi_count, sale_rate) values ($1, $2, 'mudi', 10, 50)`,
-      [fo, `${y}-01-02`],
-    ),
-  )
+  await t.asUser(other, async (tx) => {
+    await sell(tx, fo, `${y}-01-02`, 'large_mudi', 10, 50)
+  })
   const all = await t.asUser(u, (tx) => tx.query<Row>('select * from dashboard_kpis()'))
   expect(all.rows).toHaveLength(1)
   const k = all.rows[0]
   expect(k.total_farms).toBe(2)
   expect(k.total_trees).toBe(700)
-  expect(Number(k.revenue_ytd)).toBe(2000)
+  expect(Number(k.revenue_ytd)).toBe(1900)
   expect(Number(k.rate_copra)).toBe(130)
   expect(k.rate_whole_nut).toBeNull()
   const one = await t.asUser(u, (tx) => tx.query<Row>('select * from dashboard_kpis($1)', [f2]))
@@ -167,7 +167,7 @@ test('production_coverage reports span and distinct calendar months per method',
   const farm = await farmFor(u)
   await t.asUser(u, async (tx) => {
     for (const d of ['2024-01-10', '2024-12-20', '2025-01-15']) {
-      await tx.query(`insert into harvests(farm_id, harvest_date, method, mudi_count) values ($1, $2, 'mudi', 1)`, [farm, d])
+      await tx.query(`insert into harvests(farm_id, harvest_date, method, large_mudi) values ($1, $2, 'mudi', 1)`, [farm, d])
     }
   })
   const r = await t.asUser(u, (tx) =>

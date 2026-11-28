@@ -27,19 +27,23 @@ async function addHarvest(
 ): Promise<string> {
   const r = await t.asUser(user, (tx) =>
     tx.query<{ id: string }>(
-      `insert into harvests(farm_id, harvest_date, method, mudi_count, weight_ton, extra_nuts, sale_rate)
-       values ($1, $2, $3, $4, $5, $6, $7) returning id`,
+      `insert into harvests(farm_id, harvest_date, method, large_mudi, weight_ton, large_loose)
+       values ($1, $2, $3, $4, $5, $6) returning id`,
       [
         farm,
         date,
         method,
-        method === 'mudi' ? qty : null,
+        method === 'mudi' ? qty : 0,
         method === 'ton' ? qty : null,
         opts.extra ?? 0,
-        opts.rate ?? null,
       ],
     ),
   )
+  if (opts.rate != null) {
+    await t.asUser(user, (tx) =>
+      tx.query(`insert into sales(harvest_id, sale_date, rate) values ($1, $2, $3)`, [r.rows[0].id, date, opts.rate]),
+    )
+  }
   return r.rows[0].id
 }
 
@@ -60,7 +64,7 @@ test('mudi harvest computes nuts and revenue', async () => {
   const { u, farm } = await setup()
   const id = await addHarvest(u, farm, '2026-01-10', 'mudi', 120, { extra: 15, rate: 12 })
   const r = await t.asUser(u, (tx) =>
-    tx.query<Row>('select coconut_count, revenue from harvests where id = $1', [id]),
+    tx.query<Row>('select h.coconut_count, s.revenue from harvests h join harvest_stats s on s.id = h.id where h.id = $1', [id]),
   )
   expect(r.rows[0].coconut_count).toBe(24015)
   expect(Number(r.rows[0].revenue)).toBe(288180)
@@ -69,16 +73,16 @@ test('mudi harvest computes nuts and revenue', async () => {
 test('ton harvest revenue', async () => {
   const { u, farm } = await setup()
   const id = await addHarvest(u, farm, '2026-01-10', 'ton', 2.5, { rate: 28000 })
-  const r = await t.asUser(u, (tx) => tx.query<Row>('select revenue from harvests where id = $1', [id]))
+  const r = await t.asUser(u, (tx) => tx.query<Row>('select revenue from harvest_stats where id = $1', [id]))
   expect(Number(r.rows[0].revenue)).toBe(70000)
 })
 
-test('rejects ton harvest with mudi_count', async () => {
+test('rejects ton harvest with large_mudi', async () => {
   const { u, farm } = await setup()
   await expect(
     t.asUser(u, (tx) =>
       tx.query(
-        `insert into harvests(farm_id, harvest_date, method, mudi_count, weight_ton)
+        `insert into harvests(farm_id, harvest_date, method, large_mudi, weight_ton)
          values ($1, '2026-01-10', 'ton', 5, 2)`,
         [farm],
       ),
@@ -193,7 +197,7 @@ test('RLS: other user sees no harvests or rates', async () => {
   await expect(
     t.asUser(b, (tx) =>
       tx.query(
-        `insert into harvests(farm_id, harvest_date, method, mudi_count) values ($1,'2026-02-01','mudi',5)`,
+        `insert into harvests(farm_id, harvest_date, method, large_mudi) values ($1,'2026-02-01','mudi',5)`,
         [farm],
       ),
     ),
