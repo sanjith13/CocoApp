@@ -245,9 +245,18 @@ test('migration 0012 moves legacy data', async () => {
     expect(Number(sales.rows[0].rate)).toBe(14)
     expect(Number(sales.rows[0].transport_cost)).toBe(0)
     expect(sales.rows[0].market_name).toBe('K')
-    const mr = await old.asUser(u, (tx) => tx.query<Row>(`select source, rate from market_rates`))
-    expect(mr.rows).toHaveLength(1)
+    const mr = await old.asUser(u, (tx) => tx.query<Row>(
+        `select source, rate, market_name, date::text as d, harvest_id from market_rates order by date`,
+      ),
+    )
+    expect(mr.rows).toHaveLength(2)
     expect(Number(mr.rows[0].rate)).toBe(13)
+    expect(mr.rows[1].source).toBe('manual')
+    expect(Number(mr.rows[1].rate)).toBe(14)
+    expect(mr.rows[1].market_name).toBe('K')
+    expect(mr.rows[1].d).toBe('2026-01-10')
+    expect(mr.rows[1].harvest_id).toBeNull()
+    expect(mr.rows.filter((r) => r.source === 'harvest_form')).toHaveLength(0)
     const ton = await old.asUser(u, (tx) =>
       tx.query<Row>(`select count(*)::int as n from harvests where method = 'ton'`),
     )

@@ -59,8 +59,9 @@ select h.id, h.harvest_date, h.sale_rate,
   0
 from harvests h where h.sale_rate is not null;
 
--- Those market_rates rows were trader prices, not market observations
-delete from market_rates where source = 'harvest_form';
+-- Keep those market_rates rows: they are the only market history. Detach them from
+-- the harvest and relabel as manual (after the sales insert, which reads their market_name).
+update market_rates set source = 'manual', harvest_id = null where source = 'harvest_form';
 
 -- 5. Drop legacy columns (also drops the old multi-column checks)
 alter table harvests drop column coconut_count;
