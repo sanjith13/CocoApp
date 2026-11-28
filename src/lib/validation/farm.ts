@@ -6,7 +6,15 @@ const count = z.preprocess(
   z.coerce.number({ error: 'Required' }).int('Must be a whole number').min(0, 'Cannot be negative'),
 )
 
+// Optional NPK target (grams per tree per year); blank means use the default.
+const npkTarget = z
+  .preprocess(blankToUndefined, z.coerce.number({ error: 'Must be a number' }).min(0, 'Cannot be negative').max(1000000, 'Too large').nullish())
+  .transform((v) => v ?? null)
+
 export const farmSchema = z.object({
+  npk_target_n_g: npkTarget,
+  npk_target_p_g: npkTarget,
+  npk_target_k_g: npkTarget,
   name: z.string().trim().min(1, 'Name is required').max(80, 'Max 80 characters'),
   location_text: optionalText,
   latitude: num().pipe(z.number().min(-90).max(90)),
