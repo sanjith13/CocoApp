@@ -2,21 +2,16 @@ import { createServerClient } from '@/lib/supabase/server'
 import { todayIST } from '@/lib/domain/dates'
 import { HarvestForm, type HarvestInitial } from './HarvestForm'
 import { mergeMarketNames } from '@/lib/validation/market'
+import { loadSuggestions } from './loadSuggestions'
 import { saveHarvest } from '@/app/(app)/harvests/actions'
 
 /** Loads farms, last-used methods and market names, then renders the form. Must sit inside Suspense. */
 export async function HarvestFormLoader({ harvestId }: { harvestId?: string }) {
   const supabase = await createServerClient()
-  const [farmsRes, lastRes, ratesRes, salesRes] = await Promise.all([
+  const [farmsRes, lastRes, { recentNames, suggestions }] = await Promise.all([
     supabase.from('farms').select('id, name').eq('active', true).order('name'),
     supabase.from('harvests').select('farm_id, method').order('harvest_date', { ascending: false }).limit(200),
-    supabase
-      .from('market_rates')
-      .select('market_name')
-      .order('date', { ascending: false })
-      .order('created_at', { ascending: false })
-      .limit(100),
-    supabase.from('sales').select('buyer, market_name').order('created_at', { ascending: false }).limit(200),
+    loadSuggestions(supabase),
   ])
   if (farmsRes.error) return <p className="text-destructive">{farmsRes.error.message}</p>
 
@@ -24,15 +19,7 @@ export async function HarvestFormLoader({ harvestId }: { harvestId?: string }) {
   for (const h of lastRes.data ?? []) if (!lastMethod.has(h.farm_id)) lastMethod.set(h.farm_id, h.method)
   const farms = (farmsRes.data ?? []).map((f) => ({ id: f.id, name: f.name, lastMethod: lastMethod.get(f.id) ?? null }))
 
-  const recentNames = [...new Set((ratesRes.data ?? []).map((r) => r.market_name))]
   const marketNames = mergeMarketNames(recentNames)
-
-  const distinct = (xs: (string | null)[]) => [...new Set(xs.map((x) => x?.trim() ?? '').filter(Boolean))]
-  const salesRows = salesRes.data ?? []
-  const suggestions = {
-    markets: mergeMarketNames([...distinct(salesRows.map((r) => r.market_name)), ...recentNames]),
-    buyers: distinct(salesRows.map((r) => r.buyer)),
-  }
 
   let initial: HarvestInitial | undefined
   if (harvestId) {
