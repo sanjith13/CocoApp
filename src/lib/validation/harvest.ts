@@ -1,61 +1,75 @@
 import { z } from 'zod'
-import { blankToUndefined, isoDate, num, optionalText } from './common'
+import { blankToUndefined, isoDate, optionalText } from './common'
+import { buildMarketRate, checkMarketPair, marketPairFields, saleLooseFields } from './sale'
+import type { MarketRateRow, SaleRow } from './sale'
+
+export type { MarketRateRow, SaleRow }
 
 const checkbox = z.preprocess((v) => v === 'on' || v === 'true' || v === true, z.boolean())
 
-// A quantity belonging to the other method must be absent.
-const absent = (msg: string) => z.preprocess(blankToUndefined, z.undefined({ error: msg }))
+// Blank mudi counts mean 0; steps of 0.5.
+const mudiCount = z.preprocess(
+  blankToUndefined,
+  z.coerce
+    .number({ error: 'Must be a number' })
+    .min(0, 'Cannot be negative')
+    .refine((v) => Number.isInteger(v * 2), 'Use steps of 0.5')
+    .default(0),
+)
 
-const extraNuts = z.preprocess(
+const looseNuts = z.preprocess(
   blankToUndefined,
   z.coerce
     .number({ error: 'Must be a number' })
     .int('Must be a whole number')
     .min(0, 'Cannot be negative')
-    .max(199, 'Must be under 200 (that is another mudi)')
+    .max(199, 'Must be under 200')
     .default(0),
 )
 
-const common = {
-  farm_id: z.string().min(1, 'Choose a farm'),
-  harvest_date: isoDate,
-  sale_rate: z
-    .preprocess(blankToUndefined, z.coerce.number({ error: 'Must be a number' }).positive('Must be above 0').optional()),
-  save_as_market_rate: checkbox.default(false),
-  market_name: optionalText,
-  notes: optionalText,
-}
-
-const mudiVariant = z.object({
-  ...common,
-  method: z.literal('mudi'),
-  mudi_count: num().pipe(
-    z
-      .number()
-      .positive('Must be above 0')
-      .refine((v) => Number.isInteger(v * 2), 'Use steps of 0.5'),
-  ),
-  extra_nuts: extraNuts,
-  weight_ton: absent('Not allowed for the mudi method'),
-})
-
-const tonVariant = z.object({
-  ...common,
-  method: z.literal('ton'),
-  weight_ton: num().pipe(
-    z
-      .number()
-      .positive('Must be above 0')
-      .refine((v) => Math.abs(v * 1000 - Math.round(v * 1000)) < 1e-6, 'Max 3 decimals'),
-  ),
-  mudi_count: absent('Not allowed for the ton method'),
-})
+const weightTon = z.preprocess(
+  blankToUndefined,
+  z.coerce
+    .number({ error: 'Must be a number' })
+    .positive('Must be above 0')
+    .refine((v) => Math.abs(v * 1000 - Math.round(v * 1000)) < 1e-6, 'Max 3 decimals')
+    .optional(),
+)
 
 export const harvestSchema = z
-  .discriminatedUnion('method', [mudiVariant, tonVariant])
-  .refine((d) => !(d.save_as_market_rate && d.sale_rate !== undefined) || !!d.market_name, {
-    path: ['market_name'],
-    message: 'Market name is required to save the rate',
+  .object({
+    farm_id: z.string().min(1, 'Choose a farm'),
+    harvest_date: isoDate,
+    method: z.enum(['mudi', 'ton']),
+    large_mudi: mudiCount,
+    large_loose: looseNuts,
+    small_mudi: mudiCount,
+    small_loose: looseNuts,
+    weight_ton: weightTon,
+    notes: optionalText,
+    sold_today: checkbox.default(false),
+    ...saleLooseFields,
+    ...marketPairFields,
+  })
+  .superRefine((d, ctx) => {
+    const fail = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message })
+    if (d.method === 'mudi') {
+      if (d.weight_ton !== undefined) fail('weight_ton', 'Not allowed for the mudi method')
+      if (d.large_mudi + d.large_loose + d.small_mudi + d.small_loose === 0) {
+        fail('large_mudi', 'Enter Large or Small mudi')
+      }
+    } else {
+      if (d.weight_ton === undefined) fail('weight_ton', 'Required')
+      for (const k of ['large_mudi', 'large_loose', 'small_mudi', 'small_loose'] as const) {
+        if (d[k] !== 0) fail(k, 'Not allowed for the ton method')
+      }
+    }
+    if (d.sold_today) {
+      if (d.sale_rate === undefined) fail('sale_rate', 'Required')
+      if (d.sale_date === undefined) fail('sale_date', 'Required')
+      else if (d.sale_date < d.harvest_date) fail('sale_date', 'Sale date cannot be before the harvest date')
+    }
+    checkMarketPair(d, ctx)
   })
 
 export type HarvestInput = z.infer<typeof harvestSchema>
@@ -64,41 +78,40 @@ export type HarvestRow = {
   farm_id: string
   harvest_date: string
   method: 'mudi' | 'ton'
-  mudi_count: number | null
-  extra_nuts: number
+  large_mudi: number
+  large_loose: number
+  small_mudi: number
+  small_loose: number
   weight_ton: number | null
-  sale_rate: number | null
   notes: string | null
 }
 
-export type MarketRateRow = {
-  market_name: string
-  date: string
-  rate_type: 'whole_nut_per_nut' | 'dehusked_per_ton'
-  rate: number
-  source: 'harvest_form'
-}
-
-export function buildHarvestWrites(input: HarvestInput): { harvest: HarvestRow; marketRate: MarketRateRow | null } {
+export function buildHarvestWrites(input: HarvestInput): {
+  harvest: HarvestRow
+  sale: SaleRow | null
+  marketRate: MarketRateRow | null
+} {
   const harvest: HarvestRow = {
     farm_id: input.farm_id,
     harvest_date: input.harvest_date,
     method: input.method,
-    mudi_count: input.method === 'mudi' ? input.mudi_count : null,
-    extra_nuts: input.method === 'mudi' ? input.extra_nuts : 0,
-    weight_ton: input.method === 'ton' ? input.weight_ton : null,
-    sale_rate: input.sale_rate ?? null,
+    large_mudi: input.large_mudi,
+    large_loose: input.large_loose,
+    small_mudi: input.small_mudi,
+    small_loose: input.small_loose,
+    weight_ton: input.method === 'ton' ? (input.weight_ton ?? null) : null,
     notes: input.notes,
   }
-  const marketRate: MarketRateRow | null =
-    input.save_as_market_rate && input.sale_rate !== undefined && input.market_name
+  const sale: SaleRow | null =
+    input.sold_today && input.sale_rate !== undefined && input.sale_date !== undefined
       ? {
-          market_name: input.market_name,
-          date: input.harvest_date,
-          rate_type: input.method === 'mudi' ? 'whole_nut_per_nut' : 'dehusked_per_ton',
+          sale_date: input.sale_date,
           rate: input.sale_rate,
-          source: 'harvest_form',
+          market_name: input.sale_market_name,
+          buyer: input.buyer,
+          transport_cost: input.transport_cost,
+          notes: input.sale_notes,
         }
       : null
-  return { harvest, marketRate }
+  return { harvest, sale, marketRate: buildMarketRate(input, input.method, input.harvest_date, 'harvest_form') }
 }

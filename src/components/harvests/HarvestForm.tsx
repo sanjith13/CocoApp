@@ -4,7 +4,7 @@ import { useActionState, useState, useSyncExternalStore } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { nutsFromMudi, previewRevenue } from '@/lib/domain/harvest'
+import { billableNuts, previewSale } from '@/lib/domain/harvest'
 import { formatINR } from '@/lib/domain/format'
 import type { HarvestActionResult } from '@/app/(app)/harvests/actions'
 
@@ -88,8 +88,8 @@ export function HarvestForm({ action, farms, today, marketNames, lastMarket, ini
   const qty = Number(method === 'mudi' ? mudi : ton)
   const extraNum = Number(extra) || 0
   const hasQty = (method === 'mudi' ? mudi : ton).trim() !== '' && Number.isFinite(qty) && qty > 0
-  const nuts = method === 'mudi' && hasQty ? nutsFromMudi(qty, extraNum) : null
-  const revenue = hasQty ? previewRevenue(method, qty, extraNum, rateNum) : null
+  const nuts = method === 'mudi' && hasQty ? billableNuts({ largeMudi: qty, largeLoose: extraNum, smallMudi: 0, smallLoose: 0 }) : null
+  const revenue = hasQty ? (previewSale(method, method === 'mudi' ? (nuts ?? 0) : qty, rateNum, 0)?.gross ?? null) : null
 
   if (farms.length === 0) {
     return <p className="text-muted-foreground">Add a farm first, then log harvests.</p>

@@ -4,72 +4,127 @@ import { harvestSchema, buildHarvestWrites } from '@/lib/validation/harvest'
 
 const base = { farm_id: 'f1', harvest_date: '2026-11-20' }
 const parse = (o: Record<string, unknown>) => harvestSchema.safeParse({ ...base, ...o })
+const errs = (o: Record<string, unknown>) => {
+  const r = parse(o)
+  return r.success ? {} : (r.error.flatten().fieldErrors as Record<string, string[]>)
+}
 
-describe('harvestSchema', () => {
-  it('rejects mudi input carrying weight_ton', () => {
-    expect(parse({ method: 'mudi', mudi_count: 10, weight_ton: 1 }).success).toBe(false)
+describe('harvestSchema grades', () => {
+  it('requires some mudi when all grades are blank', () => {
+    expect(errs({ method: 'mudi' }).large_mudi).toEqual(['Enter Large or Small mudi'])
   })
-  it('rejects ton input carrying mudi_count', () => {
-    expect(parse({ method: 'ton', weight_ton: 1, mudi_count: 3 }).success).toBe(false)
+  it('accepts large only, small only, or both', () => {
+    expect(parse({ method: 'mudi', large_mudi: 10 }).success).toBe(true)
+    expect(parse({ method: 'mudi', small_mudi: 2.5 }).success).toBe(true)
+    expect(parse({ method: 'mudi', large_mudi: 10, small_mudi: 2, large_loose: 5, small_loose: 3 }).success).toBe(true)
   })
-  it('rejects extra_nuts 200, accepts 199', () => {
-    expect(parse({ method: 'mudi', mudi_count: 10, extra_nuts: 200 }).success).toBe(false)
-    expect(parse({ method: 'mudi', mudi_count: 10, extra_nuts: 199 }).success).toBe(true)
+  it('loose nuts must be 0..199 for both grades', () => {
+    expect(errs({ method: 'mudi', large_mudi: 1, small_loose: 200 }).small_loose).toEqual(['Must be under 200'])
+    expect(errs({ method: 'mudi', large_mudi: 1, large_loose: 200 }).large_loose).toEqual(['Must be under 200'])
+    expect(parse({ method: 'mudi', large_mudi: 1, large_loose: 199, small_loose: 199 }).success).toBe(true)
+    expect(parse({ method: 'mudi', large_mudi: 1, large_loose: -1 }).success).toBe(false)
   })
-  it('enforces 0.5 steps and positive mudi', () => {
-    expect(parse({ method: 'mudi', mudi_count: 10.5 }).success).toBe(true)
-    expect(parse({ method: 'mudi', mudi_count: 10.3 }).success).toBe(false)
-    expect(parse({ method: 'mudi', mudi_count: 0 }).success).toBe(false)
+  it('enforces 0.5 steps on mudi counts', () => {
+    expect(parse({ method: 'mudi', large_mudi: 10.5 }).success).toBe(true)
+    expect(parse({ method: 'mudi', large_mudi: 10.3 }).success).toBe(false)
+    expect(parse({ method: 'mudi', large_mudi: 1, small_mudi: 0.3 }).success).toBe(false)
   })
-  it('rejects blank quantity and 4-decimal tons', () => {
-    expect(parse({ method: 'mudi', mudi_count: '' }).success).toBe(false)
-    expect(parse({ method: 'ton', weight_ton: 1.2345 }).success).toBe(false)
+  it('mudi method rejects weight_ton', () => {
+    expect(parse({ method: 'mudi', large_mudi: 10, weight_ton: 1 }).success).toBe(false)
+  })
+  it('ton method needs weight and rejects grades', () => {
     expect(parse({ method: 'ton', weight_ton: '1.234' }).success).toBe(true)
+    expect(parse({ method: 'ton', weight_ton: 1.2345 }).success).toBe(false)
+    expect(parse({ method: 'ton', weight_ton: '' }).success).toBe(false)
+    expect(errs({ method: 'ton', weight_ton: 1, small_mudi: 1 }).small_mudi).toBeTruthy()
+    expect(errs({ method: 'ton', weight_ton: 1, large_loose: 5 }).large_loose).toBeTruthy()
+    expect(parse({ method: 'ton', weight_ton: 1, large_mudi: '', small_loose: 0 }).success).toBe(true)
   })
-  it('requires market_name when saving a rate', () => {
-    expect(parse({ method: 'mudi', mudi_count: 5, sale_rate: 12, save_as_market_rate: 'on' }).success).toBe(false)
-    expect(
-      parse({ method: 'mudi', mudi_count: 5, sale_rate: 12, save_as_market_rate: 'on', market_name: 'Pollachi' }).success,
-    ).toBe(true)
+})
+
+describe('harvestSchema sold_today', () => {
+  const sold = { method: 'mudi', large_mudi: 10, sold_today: 'on' }
+  it('requires sale rate and date', () => {
+    expect(errs({ ...sold }).sale_rate).toBeTruthy()
+    expect(errs({ ...sold, sale_rate: 15 }).sale_date).toBeTruthy()
+    expect(parse({ ...sold, sale_rate: 15, sale_date: '2026-11-20' }).success).toBe(true)
   })
-  it('blank sale_rate is allowed, zero is not', () => {
-    expect(parse({ method: 'mudi', mudi_count: 5, sale_rate: '' }).success).toBe(true)
-    expect(parse({ method: 'mudi', mudi_count: 5, sale_rate: 0 }).success).toBe(false)
+  it('rejects zero rate and negative transport', () => {
+    expect(errs({ ...sold, sale_rate: 0, sale_date: '2026-11-20' }).sale_rate).toBeTruthy()
+    expect(errs({ ...sold, sale_rate: 15, sale_date: '2026-11-20', transport_cost: -1 }).transport_cost).toBeTruthy()
+  })
+  it('rejects sale date before harvest date', () => {
+    expect(errs({ ...sold, sale_rate: 15, sale_date: '2026-11-19' }).sale_date).toBeTruthy()
+  })
+  it('ignores sale fields when not sold_today', () => {
+    expect(parse({ method: 'mudi', large_mudi: 10 }).success).toBe(true)
+  })
+})
+
+describe('harvestSchema market pair', () => {
+  const m = { method: 'mudi', large_mudi: 10 }
+  it('rate without name errors on market_name', () => {
+    expect(errs({ ...m, market_rate: 13 }).market_name).toBeTruthy()
+  })
+  it('neither gives null market rate', () => {
+    expect(buildHarvestWrites(harvestSchema.parse({ ...base, ...m })).marketRate).toBeNull()
   })
 })
 
 describe('buildHarvestWrites', () => {
   const build = (o: Record<string, unknown>) => buildHarvestWrites(harvestSchema.parse({ ...base, ...o }))
-  it('mudi with rate and save flag gives whole-nut market rate', () => {
-    const { harvest, marketRate } = build({
+  it('mudi harvest row has grades and no weight', () => {
+    const { harvest, sale } = build({ method: 'mudi', large_mudi: 10, small_mudi: 1, small_loose: 15 })
+    expect(harvest).toEqual({
+      farm_id: 'f1',
+      harvest_date: '2026-11-20',
       method: 'mudi',
-      mudi_count: 10,
-      sale_rate: 12,
-      save_as_market_rate: true,
-      market_name: 'Pollachi',
+      large_mudi: 10,
+      large_loose: 0,
+      small_mudi: 1,
+      small_loose: 15,
+      weight_ton: null,
+      notes: null,
     })
-    expect(marketRate).toEqual({
+    expect(sale).toBeNull()
+  })
+  it('ton harvest zeroes grades', () => {
+    const { harvest } = build({ method: 'ton', weight_ton: 2.5 })
+    expect(harvest).toMatchObject({ large_mudi: 0, large_loose: 0, small_mudi: 0, small_loose: 0, weight_ton: 2.5 })
+  })
+  it('sold_today builds sale row; sale rate never reaches marketRate', () => {
+    const { sale, marketRate } = build({
+      method: 'mudi',
+      large_mudi: 10,
+      sold_today: 'on',
+      sale_rate: 15,
+      sale_date: '2026-11-21',
+      sale_market_name: 'Pollachi',
+      buyer: 'Ravi',
+      transport_cost: 500,
+      sale_notes: 'n',
+    })
+    expect(sale).toEqual({
+      sale_date: '2026-11-21',
+      rate: 15,
       market_name: 'Pollachi',
+      buyer: 'Ravi',
+      transport_cost: 500,
+      notes: 'n',
+    })
+    expect(marketRate).toBeNull()
+  })
+  it('market pair gives harvest_form market rate by method', () => {
+    expect(build({ method: 'mudi', large_mudi: 10, market_rate: 13, market_name: 'Kangayam' }).marketRate).toEqual({
+      market_name: 'Kangayam',
       date: '2026-11-20',
       rate_type: 'whole_nut_per_nut',
-      rate: 12,
+      rate: 13,
       source: 'harvest_form',
     })
-    expect(harvest).toMatchObject({ method: 'mudi', mudi_count: 10, extra_nuts: 0, weight_ton: null, sale_rate: 12 })
-  })
-  it('no rate gives no market rate', () => {
-    expect(build({ method: 'mudi', mudi_count: 10, save_as_market_rate: true, market_name: 'X' }).marketRate).toBeNull()
-  })
-  it('ton gives dehusked_per_ton and nulls mudi fields', () => {
-    const { harvest, marketRate } = build({
-      method: 'ton',
-      weight_ton: 2.5,
-      sale_rate: 20000,
-      save_as_market_rate: true,
-      market_name: 'X',
-    })
-    expect(marketRate?.rate_type).toBe('dehusked_per_ton')
-    expect(harvest).toMatchObject({ mudi_count: null, extra_nuts: 0, weight_ton: 2.5 })
+    expect(build({ method: 'ton', weight_ton: 1, market_rate: 9000, market_name: 'X' }).marketRate?.rate_type).toBe(
+      'dehusked_per_ton',
+    )
   })
 })
 
