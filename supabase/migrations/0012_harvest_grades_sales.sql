@@ -51,8 +51,13 @@ create policy sales_owner on sales for all
 grant select, insert, update, delete on sales to authenticated, service_role;
 
 -- 4. Move legacy sale rates into sales (sold on the harvest day, no transport)
-insert into sales (harvest_id, sale_date, rate, transport_cost)
-select id, harvest_date, sale_rate, 0 from harvests where sale_rate is not null;
+insert into sales (harvest_id, sale_date, rate, market_name, transport_cost)
+select h.id, h.harvest_date, h.sale_rate,
+  (select m.market_name from market_rates m
+   where m.harvest_id = h.id and m.source = 'harvest_form'
+   order by m.created_at desc limit 1),
+  0
+from harvests h where h.sale_rate is not null;
 
 -- Those market_rates rows were trader prices, not market observations
 delete from market_rates where source = 'harvest_form';

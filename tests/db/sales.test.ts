@@ -238,12 +238,13 @@ test('migration 0012 moves legacy data', async () => {
     expect(Number(hv.rows[0].small_mudi)).toBe(0)
     expect(hv.rows[0].coconut_count).toBe(2005)
     const sales = await old.asUser(u, (tx) =>
-      tx.query<Row>(`select sale_date::text as d, rate, transport_cost from sales`),
+      tx.query<Row>(`select sale_date::text as d, rate, transport_cost, market_name from sales`),
     )
     expect(sales.rows).toHaveLength(1)
     expect(sales.rows[0].d).toBe('2026-01-10')
     expect(Number(sales.rows[0].rate)).toBe(14)
     expect(Number(sales.rows[0].transport_cost)).toBe(0)
+    expect(sales.rows[0].market_name).toBe('K')
     const mr = await old.asUser(u, (tx) => tx.query<Row>(`select source, rate from market_rates`))
     expect(mr.rows).toHaveLength(1)
     expect(Number(mr.rows[0].rate)).toBe(13)
