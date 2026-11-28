@@ -90,8 +90,8 @@ async function Recent() {
   const farmNames = (r: (typeof rows)[number]) =>
     (r.expense_shares ?? []).map((s) => {
       const f = (Array.isArray(s.farms) ? s.farms[0] : s.farms) as { name: string } | null | undefined
-      return f?.name ?? 'Farm'
-    }).sort((a, b) => a.localeCompare(b))
+      return f?.name
+    }).filter((n): n is string => !!n).sort((a, b) => a.localeCompare(b))
   return (
     <section className="space-y-2">
       <h2 className="font-medium"><T>Recent expenses</T></h2>
@@ -111,7 +111,7 @@ async function Recent() {
                       <T>Shared:</T> {names.join(', ')}
                     </>
                   ) : (
-                    (names[0] ?? 'Farm')
+                    (names[0] ?? <T>Farm</T>)
                   )}{' '}
                   · {r.date}
                 </div>

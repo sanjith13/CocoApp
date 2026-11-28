@@ -41,6 +41,7 @@ create policy expenses_owner on expenses for all
 create index expenses_user_date on expenses(user_id, date desc);
 
 grant select, insert, update, delete on expense_shares to authenticated, service_role;
+revoke update on expense_shares from authenticated;
 
 -- 5. Save an expense with its shares atomically
 create function save_expense(
@@ -59,6 +60,21 @@ declare
 begin
   if p_shares is null or jsonb_typeof(p_shares) <> 'array' or jsonb_array_length(p_shares) = 0 then
     raise exception 'choose at least one farm';
+  end if;
+
+  if p_amount is null or p_amount <= 0 or p_amount <> round(p_amount, 2) then
+    raise exception 'shares must add up to the total';
+  end if;
+  if exists (select 1 from jsonb_array_elements(p_shares) s where s ->> 'farm_id' is null) then
+    raise exception 'choose at least one farm';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(p_shares) s
+    where s ->> 'amount' is null
+       or (s ->> 'amount')::numeric < 0
+       or (s ->> 'amount')::numeric <> round((s ->> 'amount')::numeric, 2)
+  ) then
+    raise exception 'shares must add up to the total';
   end if;
 
   select count(*), count(distinct (s ->> 'farm_id')::uuid), coalesce(sum((s ->> 'amount')::numeric), 0)

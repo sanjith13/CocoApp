@@ -47,7 +47,10 @@ export function ExpenseForm({ farms, today, categories }: { farms: Option[]; tod
   const sumCents = chosen.reduce((s, f) => s + toCents(Number(shares[f.id]) || 0), 0)
   const balanced = sumCents === toCents(total)
 
-  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
+  const toggle = (id: string) => {
+    setManual(null)
+    setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
+  }
 
   return (
     <form action={formAction} className="space-y-3">
@@ -67,7 +70,10 @@ export function ExpenseForm({ farms, today, categories }: { farms: Option[]; tod
             step="0.01"
             min="0"
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={(e) => {
+              setAmount(e.target.value)
+              setManual(null)
+            }}
             className="h-11"
           />
           <FieldError errors={fe.amount} />

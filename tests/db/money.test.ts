@@ -90,6 +90,42 @@ test('rejects shares not summing', async () => {
   expect((await t.asUser(u, (tx) => tx.query('select 1 from expenses'))).rows).toHaveLength(0)
 })
 
+test('rejects 3-decimal shares', async () => {
+  const u = await t.createUser()
+  const a = await mkFarm(u, 'A', 14)
+  const b = await mkFarm(u, 'B', 10)
+  await expect(
+    save(u, '2026-03-01', 'labour', 10.01, [
+      { farm_id: a, amount: 5.005 },
+      { farm_id: b, amount: 5.005 },
+    ]),
+  ).rejects.toThrow('shares must add up to the total')
+})
+
+test('rejects null share amount with friendly message', async () => {
+  const u = await t.createUser()
+  const a = await mkFarm(u, 'A', 14)
+  await expect(
+    t.asUser(u, (tx) =>
+      tx.query(`select save_expense('2026-03-01', 'labour', 100, null, $1::jsonb)`, [
+        JSON.stringify([{ farm_id: a }]),
+      ]),
+    ),
+  ).rejects.toThrow('shares must add up to the total')
+})
+
+test('rejects negative share', async () => {
+  const u = await t.createUser()
+  const a = await mkFarm(u, 'A', 14)
+  const b = await mkFarm(u, 'B', 10)
+  await expect(
+    save(u, '2026-03-01', 'labour', 100, [
+      { farm_id: a, amount: 150 },
+      { farm_id: b, amount: -50 },
+    ]),
+  ).rejects.toThrow('shares must add up to the total')
+})
+
 test('rejects duplicate farm', async () => {
   const u = await t.createUser()
   const a = await mkFarm(u, 'A', 14)

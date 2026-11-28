@@ -75,6 +75,8 @@ const ta: Record<string, string> = {
   Total: 'மொத்தம்',
   'Split (by acreage, editable)': 'பிரிப்பு (பரப்பளவு படி, திருத்தலாம்)',
   'Shared:': 'பகிரப்பட்டது:',
+  'No sales or expenses for this year.': 'இந்த ஆண்டில் விற்பனை அல்லது செலவுகள் இல்லை.',
+  'tons/acre': 'டன்/ஏக்கர்',
   Labour: 'ஆள் கூலி',
   Pesticide: 'பூச்சிக்கொல்லி',
   Irrigation: 'நீர்ப்பாசனம்',

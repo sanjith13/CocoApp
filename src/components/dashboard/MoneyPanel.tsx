@@ -142,7 +142,8 @@ export async function MoneyPanel({ farm, year, currentYear, sort, period, hrefFo
     (monthsAll.data ?? []).map((r) => String(r.month)),
     currentYear,
   )
-  if (!years.includes(year)) years.unshift(year)
+  if (!years.includes(year)) years.push(year)
+  years.sort((a, b) => b - a)
 
   // Trend: sum farms per month in cents.
   const byMonth = new Map<string, { revenue: number; expenses: number; profit: number }>()
@@ -234,6 +235,12 @@ export async function MoneyPanel({ farm, year, currentYear, sort, period, hrefFo
                 <div className="text-xs text-muted-foreground">
                   {formatINR(r.revenue)} <T>revenue</T> · {formatINR(r.expenses)} <T>expenses</T> ·{' '}
                   <span className={profitCls(r.profit)}>{formatINR(r.profit)}</span> <T>profit</T>
+                  {r.tons > 0 && r.acreage > 0 && (
+                    <>
+                      {' '}
+                      · {(r.tons / r.acreage).toFixed(2)} <T>tons/acre</T>
+                    </>
+                  )}
                 </div>
               </li>
             ))}
@@ -301,7 +308,7 @@ export async function MoneyPanel({ farm, year, currentYear, sort, period, hrefFo
         </nav>
         {trend.length === 0 ? (
           <div>
-            <ChartEmpty message="No sales or expenses for this year." />
+            <ChartEmpty message={<T>No sales or expenses for this year.</T>} />
             <p className="mt-2 text-sm">
               <ExpensesLink />
             </p>
