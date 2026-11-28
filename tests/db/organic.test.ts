@@ -214,3 +214,103 @@ test('migration backfills legacy applications from the master', async () => {
     await old.close()
   }
 })
+
+const MSG = 'this expense comes from the fertilizer log — delete the application instead'
+
+test('cross-user: cannot link another user expense, so farm delete cannot remove it', async () => {
+  const a = await t.createUser()
+  const b = await t.createUser()
+  const fa = await mkFarm(a)
+  const fb = await mkFarm(b)
+  await save(b, fb, await fid('Aatan'), { loads: 1, price: 100 })
+  const victim = (await expenses()).rows[0].id as string
+  const urea = await fid('Urea')
+  await expect(
+    t.asUser(a, (tx) =>
+      tx.query(
+        `insert into fertilizer_applications(farm_id, date, fertilizer_id, quantity_kg, cost, expense_id)
+         values ($1, '2026-03-01', $2, 10, 100, $3)`,
+        [fa, urea, victim],
+      ),
+    ),
+  ).rejects.toThrow()
+  await t.asUser(a, (tx) => tx.query('delete from farms where id = $1', [fa]))
+  expect((await expenses()).rows).toHaveLength(1)
+})
+
+test('applications cannot be updated', async () => {
+  const u = await t.createUser()
+  const farm = await mkFarm(u)
+  const a = await save(u, farm, await fid('Aatan'), { loads: 1, price: 100 })
+  // no update policy (and no update grant in production): rows are never touched
+  const r1 = await t
+    .asUser(u, (tx) => tx.query('update fertilizer_applications set expense_id = null where id = $1', [a]))
+    .catch(() => ({ rowCount: 0 }))
+  const r2 = await t
+    .asUser(u, (tx) => tx.query('update fertilizer_applications set cost = 1 where id = $1', [a]))
+    .catch(() => ({ rowCount: 0 }))
+  expect(r1.rowCount).toBe(0)
+  expect(r2.rowCount).toBe(0)
+  const row = (await t.db.query<Row>('select cost, expense_id from fertilizer_applications where id = $1', [a])).rows[0]
+  expect(Number(row.cost)).toBe(100)
+  expect(row.expense_id).not.toBeNull()
+})
+
+test('direct insert with mismatched cost or expense is rejected', async () => {
+  const u = await t.createUser()
+  const farm = await mkFarm(u)
+  const urea = await fid('Urea')
+  const ins = (cost: number | null, exp: string | null) =>
+    t.asUser(u, (tx) =>
+      tx.query(
+        `insert into fertilizer_applications(farm_id, date, fertilizer_id, quantity_kg, cost, expense_id)
+         values ($1, '2026-03-01', $2, 10, $3, $4)`,
+        [farm, urea, cost, exp],
+      ),
+    )
+  await expect(ins(500, null)).rejects.toThrow('needs its linked expense')
+  const a = await save(u, farm, await fid('Aatan'), { loads: 1, price: 100 })
+  const exp = (await t.db.query<Row>('select expense_id from fertilizer_applications where id = $1', [a])).rows[0]
+    .expense_id as string
+  await expect(ins(100, exp)).rejects.toThrow('does not match')
+  await expect(ins(null, null)).resolves.toBeDefined()
+})
+
+test('direct insert ignores client NPK %', async () => {
+  const u = await t.createUser()
+  const farm = await mkFarm(u)
+  await t.asUser(u, (tx) =>
+    tx.query(
+      `insert into fertilizer_applications(farm_id, date, fertilizer_id, quantity_kg, n_pct, p_pct, k_pct)
+       select $1, '2026-03-01', id, 10, 99, 99, 99 from fertilizer_master where name = 'Urea'`,
+      [farm],
+    ),
+  )
+  const r = (await t.db.query<Row>('select n_pct, p_pct, k_pct from fertilizer_applications')).rows[0]
+  expect([Number(r.n_pct), Number(r.p_pct), Number(r.k_pct)]).toEqual([46, 0, 0])
+})
+
+test('shares of a linked expense cannot be inserted or deleted directly', async () => {
+  const u = await t.createUser()
+  const farm = await mkFarm(u)
+  const farm2 = await mkFarm(u, 'G')
+  await save(u, farm, await fid('Aatan'), { loads: 1, price: 100 })
+  const exp = (await expenses()).rows[0].id as string
+  await expect(t.asUser(u, (tx) => tx.query('delete from expense_shares'))).rejects.toThrow(MSG)
+  await expect(
+    t.asUser(u, (tx) =>
+      tx.query('insert into expense_shares(expense_id, farm_id, amount) values ($1, $2, 1)', [exp, farm2]),
+    ),
+  ).rejects.toThrow(MSG)
+  expect((await shares()).rows).toHaveLength(1)
+})
+
+test('load type at price 0 gives cost 0 and no expense', async () => {
+  const u = await t.createUser()
+  const farm = await mkFarm(u)
+  const a = await save(u, farm, await fid('Aatan'), { loads: 2, price: 0 })
+  expect((await expenses()).rows).toHaveLength(0)
+  const r = (await t.db.query<Row>('select cost, expense_id from fertilizer_applications where id = $1', [a])).rows[0]
+  expect(Number(r.cost)).toBe(0)
+  expect(r.expense_id).toBeNull()
+})

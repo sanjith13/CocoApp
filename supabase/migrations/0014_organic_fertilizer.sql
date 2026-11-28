@@ -37,16 +37,52 @@ from fertilizer_master m where m.id = a.fertilizer_id;
 alter table fertilizer_applications
   alter column n_pct set not null, alter column p_pct set not null, alter column k_pct set not null;
 
--- Direct inserts that omit the snapshot get it from the master row.
+-- Policies: no update (applications are add/delete only); the expense link must be visible to the caller.
+drop policy fertilizer_applications_owner on fertilizer_applications;
+create policy fertilizer_applications_select on fertilizer_applications for select
+  using (exists (select 1 from farms f where f.id = farm_id and f.user_id = (select auth.uid())));
+create policy fertilizer_applications_delete on fertilizer_applications for delete
+  using (exists (select 1 from farms f where f.id = farm_id and f.user_id = (select auth.uid())));
+create policy fertilizer_applications_insert on fertilizer_applications for insert
+  with check (
+    exists (select 1 from farms f where f.id = farm_id and f.user_id = (select auth.uid()))
+    -- the FK check bypasses RLS, so require the fertilizer and expense to be visible to the caller
+    and exists (select 1 from fertilizer_master m where m.id = fertilizer_id)
+    and (expense_id is null or exists (select 1 from expenses e where e.id = expense_id))
+  );
+revoke update on fertilizer_applications from authenticated;
+
+-- Inserts always snapshot NPK % from the master and must keep cost and expense consistent.
 create function fertilizer_applications_snapshot() returns trigger
 language plpgsql
 set search_path = public
 as $$
+declare
+  v_owner uuid;
 begin
-  if new.n_pct is null or new.p_pct is null or new.k_pct is null then
-    select coalesce(new.n_pct, m.n_pct), coalesce(new.p_pct, m.p_pct), coalesce(new.k_pct, m.k_pct)
-      into new.n_pct, new.p_pct, new.k_pct
-    from fertilizer_master m where m.id = new.fertilizer_id;
+  select m.n_pct, m.p_pct, m.k_pct into new.n_pct, new.p_pct, new.k_pct
+  from fertilizer_master m where m.id = new.fertilizer_id;
+
+  if new.expense_id is null then
+    if coalesce(new.cost, 0) <> 0 then
+      raise exception 'a fertilizer cost needs its linked expense';
+    end if;
+    return new;
+  end if;
+
+  select user_id into v_owner from farms where id = new.farm_id;
+  if not exists (
+    select 1 from expenses e
+    where e.id = new.expense_id and e.user_id = v_owner
+      and e.category = 'fertilizer' and e.amount = new.cost
+  )
+  or (select count(*) from expense_shares s where s.expense_id = new.expense_id) <> 1
+  or not exists (
+    select 1 from expense_shares s
+    where s.expense_id = new.expense_id and s.farm_id = new.farm_id and s.amount = new.cost
+  )
+  or exists (select 1 from fertilizer_applications a where a.expense_id = new.expense_id) then
+    raise exception 'fertilizer expense does not match the application';
   end if;
   return new;
 end $$;
@@ -81,12 +117,32 @@ set search_path = public
 as $$
 begin
   if old.expense_id is not null then
-    delete from expenses where id = old.expense_id;
+    delete from expenses
+    where id = old.expense_id
+      -- the farm row is already gone when a farm delete cascades here; fall back to the caller
+      and user_id = coalesce((select f.user_id from farms f where f.id = old.farm_id), (select auth.uid()));
   end if;
   return old;
 end $$;
 create trigger fertilizer_applications_delete_expense after delete on fertilizer_applications
   for each row execute function fertilizer_applications_delete_expense();
+
+-- Shares of a linked expense cannot be added or removed directly (updates are revoked in 0013).
+create function expense_shares_guard_fertilizer() returns trigger
+language plpgsql
+set search_path = public
+as $$
+declare
+  v_expense uuid := case when tg_op = 'DELETE' then old.expense_id else new.expense_id end;
+begin
+  if pg_trigger_depth() = 1 and exists (select 1 from fertilizer_applications where expense_id = v_expense) then
+    raise exception 'this expense comes from the fertilizer log — delete the application instead';
+  end if;
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
+end $$;
+create trigger expense_shares_guard_fertilizer before insert or delete on expense_shares
+  for each row execute function expense_shares_guard_fertilizer();
 
 -- 5. Save an application with its expense atomically
 create function save_fertilizer_application(
