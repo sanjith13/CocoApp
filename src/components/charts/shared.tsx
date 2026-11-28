@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 export type ChartRow = Record<string, number | string | null>
 export type ChartSeries = { key: string; label: string; unit: string }
 export type ChartProps = { data: ChartRow[]; xKey: string; series: ChartSeries[] }
@@ -25,7 +26,7 @@ export function hasData(data: ChartRow[], series: ChartSeries[]): boolean {
   return data.some((r) => series.some((s) => typeof r[s.key] === 'number'))
 }
 
-export function ChartEmpty({ message = 'No data yet for this chart.' }: { message?: string }) {
+export function ChartEmpty({ message = 'No data yet for this chart.' }: { message?: ReactNode }) {
   return (
     <div className="flex h-40 items-center justify-center rounded-lg border border-dashed px-4 text-center text-sm text-muted-foreground">
       {message}

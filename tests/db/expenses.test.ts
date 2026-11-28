@@ -1,3 +1,4 @@
+import type { Transaction } from '@electric-sql/pglite'
 import { createTestDb, type TestDb } from './harness'
 
 let t: TestDb
@@ -7,6 +8,13 @@ beforeEach(async () => {
 afterEach(async () => {
   await t.close()
 })
+
+const addExpense = (tx: Transaction, farm: string, category: string, amount: number) =>
+  tx.query(`select save_expense('2026-03-01', $1, $2, null, $3::jsonb)`, [
+    category,
+    amount,
+    JSON.stringify([{ farm_id: farm, amount }]),
+  ])
 
 async function farmFor(u: string) {
   const r = await t.asUser(u, (tx) =>
@@ -20,32 +28,32 @@ test('expenses are private to the farm owner and validated', async () => {
   const other = await t.createUser()
   const farm = await farmFor(u)
   await t.asUser(u, (tx) =>
-    tx.query(`insert into expenses(farm_id, date, category, amount) values ($1, '2026-03-01', 'labour', 1500)`, [farm]),
+    addExpense(tx, farm, 'labour', 1500),
   )
   expect((await t.asUser(u, (tx) => tx.query('select 1 from expenses'))).rows).toHaveLength(1)
   expect((await t.asUser(other, (tx) => tx.query('select 1 from expenses'))).rows).toHaveLength(0)
   await expect(
     t.asUser(other, (tx) =>
-      tx.query(`insert into expenses(farm_id, date, category, amount) values ($1, '2026-03-01', 'labour', 10)`, [farm]),
+      addExpense(tx, farm, 'labour', 10),
     ),
   ).rejects.toThrow()
   await t.asUser(u, (tx) =>
-    tx.query(`insert into expenses(farm_id, date, category, amount) values ($1, '2026-03-01', 'tender picking', 10)`, [farm]),
+    addExpense(tx, farm, 'tender picking', 10),
   )
   await expect(
-    t.asUser(u, (tx) => tx.query(`insert into expenses(farm_id, date, category, amount) values ($1, '2026-03-01', '  ', 10)`, [farm])),
+    t.asUser(u, (tx) => addExpense(tx, farm, '  ', 10)),
   ).rejects.toThrow()
   await expect(
-    t.asUser(u, (tx) => tx.query(`insert into expenses(farm_id, date, category, amount) values ($1, '2026-03-01', 'labour', 0)`, [farm])),
+    t.asUser(u, (tx) => addExpense(tx, farm, 'labour', 0)),
   ).rejects.toThrow()
 })
 
-test('deleting a farm deletes its expenses', async () => {
+test('deleting a farm deletes its shares', async () => {
   const u = await t.createUser()
   const farm = await farmFor(u)
   await t.asUser(u, (tx) =>
-    tx.query(`insert into expenses(farm_id, date, category, amount) values ($1, '2026-03-01', 'other', 5)`, [farm]),
+    addExpense(tx, farm, 'other', 5),
   )
   await t.asUser(u, (tx) => tx.query('delete from farms where id = $1', [farm]))
-  expect((await t.asService((tx) => tx.query('select 1 from expenses'))).rows).toHaveLength(0)
+  expect((await t.asService((tx) => tx.query('select 1 from expense_shares'))).rows).toHaveLength(0)
 })
