@@ -115,6 +115,7 @@ export function ApplicationForm({
               <FieldError errors={fe.price_per_load} />
             </div>
           </div>
+          <p className="text-xs text-muted-foreground">{t('Creates a fertilizer expense automatically')}</p>
           {fert?.kg_per_load ? (
             <p className="text-xs text-muted-foreground">
               1 {t('load')} = {fert.kg_per_load} kg
@@ -137,6 +138,7 @@ export function ApplicationForm({
               <FieldError errors={fe.cost} />
             </div>
           </div>
+          <p className="text-xs text-muted-foreground">{t('Creates a fertilizer expense automatically')}</p>
         </>
       )}
       {preview && (

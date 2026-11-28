@@ -319,7 +319,6 @@ export async function FertilizerPanel({ farm, year, currentYear, hrefFor }: Fert
       applied: [Number(r.applied_n_kg), Number(r.applied_p_kg), Number(r.applied_k_kg)],
     }))
   const lists = {
-
     n: sumBy(npk.data ?? [], (r) => r.month, (r) => num(r.n_kg)),
     p: sumBy(npk.data ?? [], (r) => r.month, (r) => num(r.p_kg)),
     k: sumBy(npk.data ?? [], (r) => r.month, (r) => num(r.k_kg)),

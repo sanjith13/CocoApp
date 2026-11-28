@@ -29,7 +29,7 @@ alter table fertilizer_applications
   add column p_pct numeric(5,2) check (p_pct between 0 and 100),
   add column k_pct numeric(5,2) check (k_pct between 0 and 100),
   add column expense_id uuid references expenses on delete set null;
-create index fertilizer_applications_expense_idx on fertilizer_applications(expense_id);
+create unique index fertilizer_applications_expense_idx on fertilizer_applications(expense_id) where expense_id is not null;
 
 update fertilizer_applications a
 set n_pct = m.n_pct, p_pct = m.p_pct, k_pct = m.k_pct

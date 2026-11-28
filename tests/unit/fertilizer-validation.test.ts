@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { applicationIdSchema } from '@/lib/validation/fertilizer-effect'
-import { applicationSchema, fertilizerSchema } from '@/lib/validation/fertilizer'
+import { applicationSchema, builtinFertilizerSchema, fertilizerSchema } from '@/lib/validation/fertilizer'
 
 test('application id must be a uuid', () => {
   expect(applicationIdSchema.safeParse('nope').success).toBe(false)
@@ -85,5 +85,44 @@ describe('fertilizer master unit', () => {
     const r = fertilizerSchema.safeParse({ name: 'A', unit: 'kg', kg_per_load: '5' })
     expect(r.success).toBe(true)
     if (r.success) expect(r.data.kg_per_load).toBeNull()
+  })
+})
+
+describe('builtin fertilizer schema', () => {
+  const base = { id: '123e4567-e89b-42d3-a456-426614174000', n_pct: '1', p_pct: '1', k_pct: '1' }
+  it('requires n/p/k', () => {
+    expect(builtinFertilizerSchema.safeParse(base).success).toBe(true)
+    for (const f of ['n_pct', 'p_pct', 'k_pct'] as const) {
+      const rest: Record<string, string> = { ...base }
+      delete rest[f]
+      expect(builtinFertilizerSchema.safeParse(rest).success).toBe(false)
+      expect(builtinFertilizerSchema.safeParse({ ...base, [f]: '' }).success).toBe(false)
+    }
+  })
+  it('accepts name_ta and caps kg_per_load', () => {
+    const r = builtinFertilizerSchema.safeParse({ ...base, name_ta: ' TA ' })
+    expect(r.success).toBe(true)
+    if (r.success) expect(r.data.name_ta).toBe('TA')
+    expect(builtinFertilizerSchema.safeParse({ ...base, kg_per_load: '9999' }).success).toBe(true)
+    expect(builtinFertilizerSchema.safeParse({ ...base, kg_per_load: '10000' }).success).toBe(false)
+  })
+})
+
+describe('numeric limits', () => {
+  const load = { ...appBase, unit: 'load', loads: '1', price_per_load: '1' }
+  it('caps loads, price, kg, cost', () => {
+    expect(applicationSchema.safeParse({ ...load, loads: '10000' }).success).toBe(true)
+    expect(applicationSchema.safeParse({ ...load, loads: '10001' }).success).toBe(false)
+    expect(applicationSchema.safeParse({ ...load, price_per_load: '10000000' }).success).toBe(true)
+    expect(applicationSchema.safeParse({ ...load, price_per_load: '10000001' }).success).toBe(false)
+    const kg = { ...appBase, unit: 'kg', quantity_kg: '1' }
+    expect(applicationSchema.safeParse({ ...kg, quantity_kg: '99999999' }).success).toBe(true)
+    expect(applicationSchema.safeParse({ ...kg, quantity_kg: '100000000' }).success).toBe(false)
+    expect(applicationSchema.safeParse({ ...kg, cost: '99999999' }).success).toBe(true)
+    expect(applicationSchema.safeParse({ ...kg, cost: '100000000' }).success).toBe(false)
+  })
+  it('caps kg_per_load at 9999', () => {
+    expect(fertilizerSchema.safeParse({ name: 'A', unit: 'load', kg_per_load: '9999' }).success).toBe(true)
+    expect(fertilizerSchema.safeParse({ name: 'A', unit: 'load', kg_per_load: '10000' }).success).toBe(false)
   })
 })

@@ -167,6 +167,7 @@ const ta: Record<string, string> = {
   // organic fertilizer
   'Loads': 'லோடுகள்',
   'Price per load (₹)': 'ஒரு லோடு விலை (₹)',
+  'Creates a fertilizer expense automatically': 'உரச் செலவு தானாகவே உருவாக்கப்படும்',
   'Cost (₹, optional)': 'செலவு (₹, விருப்பம்)',
   'Cost': 'செலவு',
   'per kg of nutrient': 'ஒரு கிலோ சத்துக்கு',

@@ -105,7 +105,7 @@ export async function deleteApplication(id: string): Promise<FertilizerActionRes
   return { ok: true }
 }
 
-/** Admin-only: edits NPK % and kg per load of a built-in fertilizer (past applications keep their snapshot). */
+/** Admin-only: edits Tamil name, NPK % and kg per load of a built-in fertilizer (past applications keep their snapshot). */
 export async function updateBuiltinFertilizer(
   _prev: FertilizerActionResult | null,
   form: FormData,
@@ -113,8 +113,8 @@ export async function updateBuiltinFertilizer(
   if (!(await getAdminUser())) return { ok: false, error: 'Not allowed' }
   const parsed = builtinFertilizerSchema.safeParse(Object.fromEntries(form))
   if (!parsed.success) return invalid(parsed.error)
-  const { id, kg_per_load, ...pcts } = parsed.data
-  const patch = kg_per_load === undefined ? pcts : { ...pcts, kg_per_load }
+  const { id, kg_per_load, ...rest } = parsed.data
+  const patch = kg_per_load === undefined ? rest : { ...rest, kg_per_load }
   const { data, error } = await createAdminClient()
     .from('fertilizer_master')
     .update(patch)

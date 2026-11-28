@@ -13,12 +13,16 @@ const twoDecimals = (v: number) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-
 
 const kgField = optNum(z.number().positive('Must be above 0').max(99999999, 'Too large'))
 const loadsField = optNum(
-  z.number().positive('Must be above 0').max(999999, 'Too large').refine(twoDecimals, 'Max 2 decimals'),
+  z.number().positive('Must be above 0').max(10000, 'Too large').refine(twoDecimals, 'Max 2 decimals'),
 )
 const priceField = optNum(
+  z.number().min(0, 'Cannot be negative').max(10000000, 'Too large').refine(twoDecimals, 'Max 2 decimals'),
+)
+const costField = optNum(
   z.number().min(0, 'Cannot be negative').max(99999999, 'Too large').refine(twoDecimals, 'Max 2 decimals'),
 )
-const costField = priceField
+// loads (<= 10000) x kg_per_load (<= 9999) stays below the numeric(10,2) quantity_kg max.
+const kgPerLoadField = optNum(z.number().positive('Must be above 0').max(9999, 'Too large'))
 
 export const applicationSchema = z
   .object({
@@ -60,7 +64,7 @@ export const fertilizerSchema = z
     p_pct: pct(),
     k_pct: pct(),
     unit: unitEnum.default('kg'),
-    kg_per_load: optNum(z.number().positive('Must be above 0').max(99999999, 'Too large')),
+    kg_per_load: kgPerLoadField,
   })
   .superRefine((v, ctx) => {
     if (v.unit === 'load' && v.kg_per_load === null) {
@@ -72,12 +76,16 @@ export const fertilizerSchema = z
 export type ApplicationInput = z.infer<typeof applicationSchema>
 export type FertilizerInput = z.infer<typeof fertilizerSchema>
 
-// Admin edit of a built-in row: NPK % always; kg_per_load only when provided (load types).
+// Admin edit of a built-in row: Tamil name and NPK % always; kg_per_load only when provided (load types).
+const requiredPct = () =>
+  z.preprocess(blankToUndefined, z.coerce.number({ error: 'Must be a number' }).min(0, 'Min 0').max(100, 'Max 100'))
+
 export const builtinFertilizerSchema = z.object({
   id: z.string().uuid('Invalid id'),
-  n_pct: pct(),
-  p_pct: pct(),
-  k_pct: pct(),
+  name_ta: optionalText,
+  n_pct: requiredPct(),
+  p_pct: requiredPct(),
+  k_pct: requiredPct(),
   kg_per_load: z
-    .preprocess(blankToUndefined, z.coerce.number({ error: 'Must be a number' }).positive('Must be above 0').max(99999999, 'Too large').optional()),
+    .preprocess(blankToUndefined, z.coerce.number({ error: 'Must be a number' }).positive('Must be above 0').max(9999, 'Too large').optional()),
 })

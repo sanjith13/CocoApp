@@ -314,3 +314,22 @@ test('load type at price 0 gives cost 0 and no expense', async () => {
   expect(Number(r.cost)).toBe(0)
   expect(r.expense_id).toBeNull()
 })
+
+test('an expense can be linked by only one application', async () => {
+  const u = await t.createUser()
+  const farm = await mkFarm(u)
+  const fert = await fid('Aatan')
+  await save(u, farm, fert, { loads: 1, price: 100 })
+  const exp = (await expenses()).rows[0].id as string
+  await expect(
+    t.asService(async (tx) => {
+      // bypass the matching trigger so the unique index itself is exercised
+      await tx.query(`set local session_replication_role = replica`)
+      await tx.query(
+        `insert into fertilizer_applications(farm_id, date, fertilizer_id, quantity_kg, n_pct, p_pct, k_pct, cost, expense_id)
+         values ($1, '2026-03-02', $2, 10, 0, 0, 0, 100, $3)`,
+        [farm, fert, exp],
+      )
+    }),
+  ).rejects.toThrow(/unique|duplicate/i)
+})

@@ -116,7 +116,7 @@ describe('saveFertilizer', () => {
 
 describe('updateBuiltinFertilizer', () => {
   const mk = () =>
-    form([['id', '11111111-1111-4111-8111-111111111111'], ['n_pct', '2'], ['p_pct', '1'], ['k_pct', '1'], ['kg_per_load', '1800']])
+    form([['id', '11111111-1111-4111-8111-111111111111'], ['name_ta', 'TA'], ['n_pct', '2'], ['p_pct', '1'], ['k_pct', '1'], ['kg_per_load', '1800']])
 
   it('rejects non-admins without touching the admin client', async () => {
     getAdminUser.mockResolvedValue(null)
@@ -124,11 +124,11 @@ describe('updateBuiltinFertilizer', () => {
     expect(adminFrom).not.toHaveBeenCalled()
   })
 
-  it('lets admins update only NPK and kg_per_load of built-in rows', async () => {
+  it('lets admins update only name_ta, NPK and kg_per_load of built-in rows', async () => {
     getAdminUser.mockResolvedValue({ id: 'a' })
     expect(await updateBuiltinFertilizer(null, mk())).toEqual({ ok: true })
     expect(adminFrom).toHaveBeenCalledWith('fertilizer_master')
-    expect(adminUpdate).toHaveBeenCalledWith({ n_pct: 2, p_pct: 1, k_pct: 1, kg_per_load: 1800 })
+    expect(adminUpdate).toHaveBeenCalledWith({ name_ta: 'TA', n_pct: 2, p_pct: 1, k_pct: 1, kg_per_load: 1800 })
     expect(adminIs).toHaveBeenCalledWith('user_id', null)
   })
 

@@ -6,10 +6,10 @@ import { Input } from '@/components/ui/input'
 import { updateBuiltinFertilizer } from '@/app/(app)/fertilizer/actions'
 import { useT } from '@/lib/i18n/client'
 
-type Props = { id: string; n_pct: number; p_pct: number; k_pct: number; kg_per_load: number | null }
+type Props = { id: string; name_ta: string; n_pct: number; p_pct: number; k_pct: number; kg_per_load: number | null }
 
 /** Admin-only inline editor for a built-in fertilizer (the action re-checks admin server side). */
-export function BuiltinEditForm({ id, n_pct, p_pct, k_pct, kg_per_load }: Props) {
+export function BuiltinEditForm({ id, name_ta, n_pct, p_pct, k_pct, kg_per_load }: Props) {
   const [open, setOpen] = useState(false)
   const [state, formAction, pending] = useActionState(updateBuiltinFertilizer, null)
   const t = useT()
@@ -30,6 +30,10 @@ export function BuiltinEditForm({ id, n_pct, p_pct, k_pct, kg_per_load }: Props)
   return (
     <form action={formAction} className="mt-2 w-full space-y-2">
       <input type="hidden" name="id" value={id} />
+      <label className="block space-y-1 text-xs">
+        {t('Tamil name (optional)')}
+        <Input name="name_ta" defaultValue={name_ta} className="h-10" />
+      </label>
       <div className="grid grid-cols-4 gap-2">
         {vals.map(([k, label, v]) => (
           <label key={k} className="space-y-1 text-xs">

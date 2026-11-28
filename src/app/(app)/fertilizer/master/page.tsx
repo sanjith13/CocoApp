@@ -50,6 +50,7 @@ async function MasterList() {
             {admin && f.user_id === null ? (
               <BuiltinEditForm
                 id={f.id}
+                name_ta={f.name_ta ?? ''}
                 n_pct={Number(f.n_pct)}
                 p_pct={Number(f.p_pct)}
                 k_pct={Number(f.k_pct)}
