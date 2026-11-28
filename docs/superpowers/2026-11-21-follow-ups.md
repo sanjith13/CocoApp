@@ -20,3 +20,16 @@ Collected from task and final reviews on 2026-11-21. None block the MVP.
 - Task 11: minor (deferred): Supabase/Vercel UI labels unverified against live dashboards.
 - Final fix re-review: backfill-retry oldRows query truncates above ~125 active farms; delete actions return ok for RLS-blocked 0-row deletes.
 - Final review Important #6 follow-up done (delete buttons); still no edit for rates/applications/pests.
+
+## Phase 2 piece 1 — harvest grades & sales (2026-11-28)
+
+Future items (spec non-goals): partial sales (drop `sales.harvest_id` unique), per-grade pricing.
+Live: migration 0012 applied 2026-11-28; backup tables `_bak_0012_harvests`, `_bak_0012_market_rates` (RLS-locked) — drop after ~1 week once data is confirmed.
+Deferred minors from SDD reviews:
+- 0012 backfill bumped every `harvests.updated_at`; `sales`/`sales_monthly` no anon grant; ton revenue unrounded in views.
+- No upper bounds on mudi/sale_rate/transport (oversize → raw numeric overflow error).
+- deleteSale market-rate delete failure only logged; sale actions show no notice on report-regeneration failure; thin sale-action tests.
+- FieldError duplicated in 3 components; sale inputs lost when toggling "Sold today"; SaleForm Cancel ineffective after a validation error.
+- Untranslated: "Harvest not found.", "No harvests yet…", nut/ton unit labels, report row labels (Grades / Sold on / Buyer).
+- Report: mudi quantity shown as mudi while change % uses billable nuts; no tests for sold-ton / null expectedAtSale report rows.
+- Sale notes not in report snapshot; extra `sales` query for notes on harvest page.
