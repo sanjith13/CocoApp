@@ -21,7 +21,7 @@ async function setup() {
 async function addHarvest(u: string, farm: string, date: string): Promise<string> {
   const r = await t.asUser(u, (tx) =>
     tx.query<{ id: string }>(
-      `insert into harvests(farm_id, harvest_date, method, mudi_count) values ($1, $2, 'mudi', 10) returning id`,
+      `insert into harvests(farm_id, harvest_date, method, large_mudi) values ($1, $2, 'mudi', 10) returning id`,
       [farm, date],
     ),
   )

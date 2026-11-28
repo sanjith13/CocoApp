@@ -27,13 +27,12 @@ async function Summary() {
   const year = todayIST().slice(0, 4)
   const [exp, rev] = await Promise.all([
     supabase.from('expenses').select('category, amount').gte('date', `${year}-01-01`).lte('date', `${year}-12-31`).limit(5000),
-    // Money can be summed across methods; quantities never are. Revenue counts sold harvests only.
+    // Money can be summed across methods; quantities never are. Revenue = net of transport, by sale month.
     supabase
-      .from('harvest_stats')
-      .select('revenue')
-      .not('sale_rate', 'is', null)
-      .gte('harvest_date', `${year}-01-01`)
-      .lte('harvest_date', `${year}-12-31`)
+      .from('sales_monthly')
+      .select('net')
+      .gte('month', `${year}-01-01`)
+      .lte('month', `${year}-12-31`)
       .limit(5000),
   ])
   const err = exp.error ?? rev.error
@@ -45,7 +44,7 @@ async function Summary() {
     total += a
     byCat.set(e.category, (byCat.get(e.category) ?? 0) + a)
   }
-  const revenue = (rev.data ?? []).reduce((s, r) => s + Number(r.revenue ?? 0), 0)
+  const revenue = (rev.data ?? []).reduce((s, r) => s + Number(r.net ?? 0), 0)
   const profit = revenue - total
   return (
     <Card className="gap-2 p-4">
@@ -53,7 +52,7 @@ async function Summary() {
         <T>Profit this year</T> ({year})
       </h2>
       <div className="flex justify-between text-sm">
-        <span className="text-muted-foreground"><T>Revenue (sold harvests)</T></span>
+        <span className="text-muted-foreground"><T>Revenue (sold, after transport)</T></span>
         <span>{formatINR(revenue)}</span>
       </div>
       <div className="flex justify-between text-sm">

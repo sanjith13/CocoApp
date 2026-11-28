@@ -56,7 +56,7 @@ async function Kpis({ farm }: { farm: string | null }) {
         value={last === null ? '—' : `${qty.format(last)} ${k.last_harvest_unit === 'ton' ? 't' : 'nuts'}`}
         sub={last === null ? undefined : `${formatPct(num(k.last_change_pct))} vs previous`}
       />
-      <KpiCard label="Revenue this year" value={formatINR(num(k.revenue_ytd))} sub="Sold harvests only" />
+      <KpiCard label="Revenue this year" value={formatINR(num(k.revenue_ytd))} sub="Sold this year, after transport" />
       <KpiCard
         label="Avg temperature"
         value={num(k.month_avg_temp) === null ? '—' : `${num(k.month_avg_temp)!.toFixed(1)} °C`}

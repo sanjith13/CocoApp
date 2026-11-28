@@ -31,7 +31,7 @@ async function setTrees(farm: string, date: string, count: number) {
 
 async function addHarvest(u: string, farm: string, date: string, mudi: number) {
   await t.asUser(u, (tx) =>
-    tx.query(`insert into harvests(farm_id, harvest_date, method, mudi_count) values ($1, $2, 'mudi', $3)`, [
+    tx.query(`insert into harvests(farm_id, harvest_date, method, large_mudi) values ($1, $2, 'mudi', $3)`, [
       farm,
       date,
       mudi,

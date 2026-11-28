@@ -20,6 +20,23 @@ export function renderPrompt(s: ReportSnapshot): string {
   const h = s.harvest
   const nuts = h.unit === 'mudi' && h.nuts !== undefined ? ` (${h.nuts} nuts)` : ''
   blocks.push(`Current harvest (${h.date}):\n${trim(h.quantity)} ${h.unit}${nuts}`)
+  if (h.grades) {
+    const g = h.grades
+    blocks.push(
+      `Grades:
+Large: ${trim(g.largeMudi)} mudi + ${g.largeLoose} loose
+Small: ${trim(g.smallMudi)} mudi + ${g.smallLoose} loose`,
+    )
+  }
+  if (h.sale) {
+    const sl = h.sale
+    const unit = h.unit === 'mudi' ? 'nut' : 'ton'
+    const who = sl.buyer ? ` to ${sl.buyer}` : ''
+    blocks.push(
+      `Sold${who} on ${sl.date}:
+Rate ₹${trim(sl.rate)}/${unit}, gross ₹${trim(sl.gross)}, transport ₹${trim(sl.transport)}, net ₹${trim(sl.net)}`,
+    )
+  }
   if (h.previous) blocks.push(`Previous harvest:\n${trim(h.previous.quantity)} ${h.previous.unit}`)
 
   blocks.push(`Harvest period: ${s.period.start} to ${s.period.end}`)

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { todayIST } from '@/lib/domain/dates'
+import type { Grades } from '@/lib/domain/harvest'
 
 export type ReportSnapshot = {
   farm: {
@@ -21,6 +22,19 @@ export type ReportSnapshot = {
     rate: number | null
     revenue: number | null
     estimatedRevenue: number | null
+    /** Absent in snapshots taken before grades existed (quantity was then nuts / 200). */
+    grades?: Grades
+    /** Absent in old snapshots; null/absent when unsold. */
+    sale?: {
+      date: string
+      rate: number
+      market: string | null
+      buyer: string | null
+      transport: number
+      gross: number
+      net: number
+      expectedAtSale: number | null
+    } | null
   }
   weather: {
     avgTemp: number | null
@@ -46,13 +60,61 @@ export type ReportSnapshot = {
   period: { start: string; end: string }
 }
 
-const NUTS_PER_MUDI = 200
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v))
 
 /** First day of the month after an ISO month-start date. */
 function nextMonthStart(month: string): string {
   const [y, m] = month.split('-').map(Number)
   return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`
+}
+
+type HarvestRow = Record<string, unknown>
+type PrevRow = { large_mudi: unknown; small_mudi: unknown; weight_ton: unknown }
+
+/** Mudi quantity = large + small mudi (a billable-nuts figure is kept separately as `nuts`). */
+const mudiQty = (large: unknown, small: unknown) => Number(large ?? 0) + Number(small ?? 0)
+
+/** Pure: harvest_stats row (+ previous same-method harvest) to the snapshot's harvest section. */
+export function buildHarvestSection(h: HarvestRow, prev: PrevRow | null): ReportSnapshot['harvest'] {
+  const isMudi = h.method === 'mudi'
+  const unit = isMudi ? 'mudi' : 'ton'
+  const quantity = isMudi ? mudiQty(h.large_mudi, h.small_mudi) : Number(h.quantity)
+  const prevQuantity = prev ? (isMudi ? mudiQty(prev.large_mudi, prev.small_mudi) : Number(prev.weight_ton)) : null
+  const sold = h.sale_id !== null && h.sale_id !== undefined
+  return {
+    date: String(h.harvest_date),
+    method: isMudi ? 'mudi' : 'ton',
+    quantity,
+    unit,
+    ...(isMudi ? { nuts: Number(h.quantity) } : {}),
+    previous: prevQuantity === null ? null : { quantity: prevQuantity, unit },
+    changePct: num(h.change_pct),
+    rate: num(h.sale_rate),
+    revenue: num(h.revenue),
+    estimatedRevenue: num(h.estimated_revenue),
+    ...(isMudi
+      ? {
+          grades: {
+            largeMudi: Number(h.large_mudi ?? 0),
+            largeLoose: Number(h.large_loose ?? 0),
+            smallMudi: Number(h.small_mudi ?? 0),
+            smallLoose: Number(h.small_loose ?? 0),
+          },
+        }
+      : {}),
+    sale: sold
+      ? {
+          date: String(h.sale_date),
+          rate: Number(h.sale_rate),
+          market: (h.market_name_sold as string | null) ?? null,
+          buyer: (h.buyer as string | null) ?? null,
+          transport: Number(h.transport_cost ?? 0),
+          gross: Number(h.revenue),
+          net: Number(h.net_revenue),
+          expectedAtSale: num(h.expected_at_sale),
+        }
+      : null,
+  }
 }
 
 /**
@@ -82,7 +144,7 @@ export async function buildSnapshot(
   const start: string = h.period_start
   const end: string = h.harvest_date
 
-  const [farmRes, varietiesRes, weatherRes, monthsRes, fertRes, pestRes, ratesRes] = await Promise.all([
+  const [farmRes, varietiesRes, weatherRes, monthsRes, fertRes, pestRes, ratesRes, prevRes] = await Promise.all([
     supabase
       .from('farms_with_trees')
       .select('name, location_text, acreage, soil_type, current_tree_count')
@@ -111,16 +173,21 @@ export async function buildSnapshot(
       .lte('date', end)
       .order('date'),
     supabase.from('latest_rates').select('rate_type, rate, date, created_at'),
+    // Previous same-method harvest, for a quantity in the same unit as the current one.
+    supabase
+      .from('harvests')
+      .select('large_mudi, small_mudi, weight_ton')
+      .eq('farm_id', h.farm_id)
+      .eq('method', h.method)
+      .lt('harvest_date', end)
+      .order('harvest_date', { ascending: false })
+      .limit(1),
   ])
-  for (const r of [farmRes, varietiesRes, weatherRes, monthsRes, fertRes, pestRes, ratesRes]) {
+  for (const r of [farmRes, varietiesRes, weatherRes, monthsRes, fertRes, pestRes, ratesRes, prevRes]) {
     if (r.error) throw new Error(r.error.message)
   }
   const farm = farmRes.data!
   const w = (Array.isArray(weatherRes.data) ? weatherRes.data[0] : weatherRes.data) ?? null
-
-  const isMudi = h.method === 'mudi'
-  const toQty = (q: unknown) => (isMudi ? Number(q) / NUTS_PER_MUDI : Number(q))
-  const prevQ = num(h.prev_same_method_quantity)
 
   const used = new Map<string, number>()
   let nKg = 0
@@ -155,18 +222,7 @@ export async function buildSnapshot(
       trees: num(h.trees) ?? num(farm.current_tree_count),
       varieties: (varietiesRes.data ?? []).map((v) => ({ name: v.variety_name, trees: Number(v.tree_count) })),
     },
-    harvest: {
-      date: end,
-      method: isMudi ? 'mudi' : 'ton',
-      quantity: toQty(h.quantity),
-      unit: isMudi ? 'mudi' : 'ton',
-      ...(isMudi ? { nuts: Number(h.quantity) } : {}),
-      previous: prevQ === null ? null : { quantity: toQty(prevQ), unit: isMudi ? 'mudi' : 'ton' },
-      changePct: num(h.change_pct),
-      rate: num(h.sale_rate),
-      revenue: num(h.revenue),
-      estimatedRevenue: num(h.estimated_revenue),
-    },
+    harvest: buildHarvestSection(h, prevRes.data?.[0] ?? null),
     weather: {
       avgTemp: num(w?.avg_temp),
       totalRain: num(w?.total_rain),

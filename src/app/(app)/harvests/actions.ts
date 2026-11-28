@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { createServerClient } from '@/lib/supabase/server'
 import { generateReportsAround } from '@/lib/reports/generate'
 import { buildHarvestWrites, harvestSchema } from '@/lib/validation/harvest'
+import { dbFieldError } from '@/lib/domain/db-errors'
 
 export type HarvestActionResult =
   | { ok: true; id?: string; warning?: string }
@@ -24,7 +25,7 @@ export async function saveHarvest(_prev: HarvestActionResult | null, form: FormD
       fieldErrors: z.flattenError(parsed.error).fieldErrors as Record<string, string[]>,
     }
   }
-  const { harvest, marketRate } = buildHarvestWrites(parsed.data)
+  const { harvest, sale, marketRate } = buildHarvestWrites(parsed.data)
   const editId = typeof raw.id === 'string' && raw.id ? raw.id : null
   const supabase = await createServerClient()
 
@@ -45,8 +46,13 @@ export async function saveHarvest(_prev: HarvestActionResult | null, form: FormD
     harvestId = data.id
   }
 
-  // The harvest is the important record: a failed rate write only produces a warning.
+  // The harvest is the important record: a failed sale or rate write only produces a warning.
+  // Editing never creates or deletes a sale: that happens on the harvest page.
   let warning: string | undefined
+  if (!editId && sale) {
+    const { error } = await supabase.from('sales').insert({ ...sale, harvest_id: harvestId })
+    if (error) warning = `Harvest saved, but the sale was not saved: ${error.message}. Add it from the harvest page.`
+  }
   const { data: existing } = await supabase
     .from('market_rates')
     .select('id')
@@ -57,10 +63,12 @@ export async function saveHarvest(_prev: HarvestActionResult | null, form: FormD
     const { error } = existing
       ? await supabase.from('market_rates').update(marketRate).eq('id', existing.id)
       : await supabase.from('market_rates').insert({ ...marketRate, harvest_id: harvestId })
-    if (error) warning = `Harvest saved, but the market rate was not: ${error.message}`
+    if (error) warning = `${warning ? `${warning} ` : ''}Harvest saved, but the market rate was not: ${error.message}`
   } else if (existing) {
     const { error } = await supabase.from('market_rates').delete().eq('id', existing.id)
-    if (error) warning = `Harvest saved, but the old market rate was not removed: ${error.message}`
+    if (error) {
+      warning = `${warning ? `${warning} ` : ''}Harvest saved, but the old market rate was not removed: ${error.message}`
+    }
   }
 
   // A report failure must never fail or block the harvest save.
@@ -88,6 +96,8 @@ export async function saveHarvest(_prev: HarvestActionResult | null, form: FormD
   revalidatePath('/harvests')
   revalidatePath('/market')
   revalidatePath('/reports')
+  revalidatePath('/dashboard')
+  revalidatePath('/expenses')
   revalidatePath(`/harvests/${harvestId}`)
   if (reportFailed) {
     const msg = 'Saved, but the report could not be generated. Open the harvest to retry.'
@@ -101,6 +111,8 @@ function harvestError(error: { code?: string; message: string } | null): Harvest
   if (error?.code === '23505') {
     return { ok: false, error: DUPLICATE, fieldErrors: { harvest_date: [DUPLICATE] } }
   }
+  const friendly = error ? dbFieldError(error.message) : null
+  if (friendly) return { ok: false, error: friendly.text, fieldErrors: { [friendly.field]: [friendly.text] } }
   return { ok: false, error: error?.message ?? 'Could not save harvest' }
 }
 

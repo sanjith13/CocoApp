@@ -1,11 +1,14 @@
 'use client'
 
 import { useActionState, useState, useSyncExternalStore } from 'react'
+import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { nutsFromMudi, previewRevenue } from '@/lib/domain/harvest'
-import { formatINR } from '@/lib/domain/format'
+import { billableNuts } from '@/lib/domain/harvest'
+import { T, useT } from '@/lib/i18n/client'
+import { SaleFields, type SaleSuggestions } from './SaleFields'
+import { MarketRateFields } from './MarketRateFields'
 import type { HarvestActionResult } from '@/app/(app)/harvests/actions'
 
 export type FarmOption = { id: string; name: string; lastMethod: 'mudi' | 'ton' | null }
@@ -15,12 +18,14 @@ export type HarvestInitial = {
   farm_id: string
   harvest_date: string
   method: 'mudi' | 'ton'
-  mudi_count: number | null
-  extra_nuts: number
+  large_mudi: number
+  large_loose: number
+  small_mudi: number
+  small_loose: number
   weight_ton: number | null
-  sale_rate: number | null
   notes: string | null
   linked_market_name: string | null
+  linked_market_rate: number | null
 }
 
 type Props = {
@@ -29,6 +34,7 @@ type Props = {
   today: string
   marketNames: string[]
   lastMarket: string
+  suggestions: SaleSuggestions
   initial?: HarvestInitial
   submitLabel: string
 }
@@ -57,7 +63,74 @@ function writeLastFarm(id: string) {
   }
 }
 
-export function HarvestForm({ action, farms, today, marketNames, lastMarket, initial, submitLabel }: Props) {
+/** Zero shows as an empty box with a "0" placeholder. */
+const toStr = (n: number | null | undefined) => (n ? String(n) : '')
+
+/** Blank or invalid reads as 0 (the server applies the same default). */
+const num = (s: string) => (Number.isFinite(Number(s)) ? Number(s) : 0)
+
+type GradeRowProps = {
+  label: string
+  mudiName: string
+  looseName: string
+  mudi: string
+  onMudi: (v: string) => void
+  loose: string
+  onLoose: (v: string) => void
+  errors: Record<string, string[]>
+}
+
+function GradeRow({ label, mudiName, looseName, mudi, onMudi, loose, onLoose, errors }: GradeRowProps) {
+  return (
+    <div className="space-y-1">
+      <p className="text-sm font-medium">{label}</p>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1">
+          <Label htmlFor={mudiName} className="text-xs text-muted-foreground">
+            <T>Mudi</T>
+          </Label>
+          <Input
+            id={mudiName}
+            name={mudiName}
+            type="number"
+            inputMode="decimal"
+            step={0.5}
+            min={0}
+            autoComplete="off"
+            placeholder="0"
+            value={mudi}
+            onChange={(e) => onMudi(e.target.value)}
+            className="h-14 text-center text-2xl font-semibold"
+          />
+          <FieldError errors={errors[mudiName]} />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor={looseName} className="text-xs text-muted-foreground">
+            <T>Loose nuts</T>
+          </Label>
+          <Input
+            id={looseName}
+            name={looseName}
+            type="number"
+            inputMode="numeric"
+            step={1}
+            min={0}
+            max={199}
+            autoComplete="off"
+            placeholder="0"
+            value={loose}
+            onChange={(e) => onLoose(e.target.value)}
+            className="h-14 text-center text-2xl font-semibold"
+          />
+          <FieldError errors={errors[looseName]} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function HarvestForm({ action, farms, today, marketNames, lastMarket, suggestions, initial, submitLabel }: Props) {
+  const t = useT()
   const [state, formAction, pending] = useActionState(action, null)
   const fe = state && !state.ok ? (state.fieldErrors ?? {}) : {}
 
@@ -70,12 +143,12 @@ export function HarvestForm({ action, farms, today, marketNames, lastMarket, ini
   const [methodOverride, setMethod] = useState<'mudi' | 'ton' | null>(null)
   const method: 'mudi' | 'ton' = methodOverride ?? initial?.method ?? farmLastMethod ?? 'mudi'
   const [date, setDate] = useState(initial?.harvest_date ?? today)
-  const [mudi, setMudi] = useState(initial?.mudi_count != null ? String(initial.mudi_count) : '')
-  const [extra, setExtra] = useState(initial && initial.extra_nuts ? String(initial.extra_nuts) : '')
+  const [largeMudi, setLargeMudi] = useState(toStr(initial?.large_mudi))
+  const [largeLoose, setLargeLoose] = useState(toStr(initial?.large_loose))
+  const [smallMudi, setSmallMudi] = useState(toStr(initial?.small_mudi))
+  const [smallLoose, setSmallLoose] = useState(toStr(initial?.small_loose))
   const [ton, setTon] = useState(initial?.weight_ton != null ? String(initial.weight_ton) : '')
-  const [rate, setRate] = useState(initial?.sale_rate != null ? String(initial.sale_rate) : '')
-  const [saveOverride, setSaveOverride] = useState<boolean | null>(initial ? initial.linked_market_name !== null : null)
-  const [market, setMarket] = useState(initial?.linked_market_name ?? lastMarket)
+  const [sold, setSold] = useState(false)
   const [notes, setNotes] = useState(initial?.notes ?? '')
 
   function pickFarm(id: string) {
@@ -83,25 +156,32 @@ export function HarvestForm({ action, farms, today, marketNames, lastMarket, ini
     if (!initial) setMethod(null) // fall back to the picked farm's last-used method
   }
 
-  const rateNum = rate.trim() === '' || Number.isNaN(Number(rate)) ? null : Number(rate)
-  const saveRate = saveOverride ?? rateNum !== null
-  const qty = Number(method === 'mudi' ? mudi : ton)
-  const extraNum = Number(extra) || 0
-  const hasQty = (method === 'mudi' ? mudi : ton).trim() !== '' && Number.isFinite(qty) && qty > 0
-  const nuts = method === 'mudi' && hasQty ? nutsFromMudi(qty, extraNum) : null
-  const revenue = hasQty ? previewRevenue(method, qty, extraNum, rateNum) : null
+  const nuts = billableNuts({
+    largeMudi: num(largeMudi),
+    largeLoose: num(largeLoose),
+    smallMudi: num(smallMudi),
+    smallLoose: num(smallLoose),
+  })
+  const tons = num(ton)
+  const saleQty = method === 'mudi' ? (nuts > 0 ? nuts : null) : tons > 0 ? tons : null
 
   if (farms.length === 0) {
-    return <p className="text-muted-foreground">Add a farm first, then log harvests.</p>
+    return (
+      <p className="text-muted-foreground">
+        <T>Add a farm first, then log harvests.</T>
+      </p>
+    )
   }
 
   return (
-    <form action={formAction} onSubmit={() => writeLastFarm(farmId)} className="space-y-3">
+    <form action={formAction} noValidate onSubmit={() => writeLastFarm(farmId)} className="space-y-3">
       {initial && <input type="hidden" name="id" value={initial.id} />}
 
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1">
-          <Label htmlFor="farm_id">Farm</Label>
+          <Label htmlFor="farm_id">
+            <T>Farm</T>
+          </Label>
           <select
             id="farm_id"
             name="farm_id"
@@ -118,7 +198,9 @@ export function HarvestForm({ action, farms, today, marketNames, lastMarket, ini
           <FieldError errors={fe.farm_id} />
         </div>
         <div className="space-y-1">
-          <Label htmlFor="harvest_date">Date</Label>
+          <Label htmlFor="harvest_date">
+            <T>Date</T>
+          </Label>
           <Input
             id="harvest_date"
             name="harvest_date"
@@ -132,7 +214,7 @@ export function HarvestForm({ action, farms, today, marketNames, lastMarket, ini
       </div>
       <FieldError errors={fe.harvest_date} />
 
-      <div role="radiogroup" aria-label="Harvest method" className="grid grid-cols-2 gap-2">
+      <div role="radiogroup" aria-label={t('Harvest method')} className="grid grid-cols-2 gap-2">
         {(['mudi', 'ton'] as const).map((m) => (
           <button
             key={m}
@@ -144,51 +226,48 @@ export function HarvestForm({ action, farms, today, marketNames, lastMarket, ini
               method === m ? 'border-primary bg-primary text-primary-foreground' : 'bg-background'
             }`}
           >
-            {m === 'mudi' ? 'Mudi (whole nuts)' : 'Ton (dehusked)'}
+            {m === 'mudi' ? t('Mudi (whole nuts)') : t('Ton (dehusked)')}
           </button>
         ))}
       </div>
       <input type="hidden" name="method" value={method} />
 
       {method === 'mudi' ? (
-        <div className="space-y-2">
-          <div className="space-y-1">
-            <Label htmlFor="mudi_count">Mudi (1 mudi = 200 nuts)</Label>
-            <Input
-              id="mudi_count"
-              name="mudi_count"
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder="0"
-              value={mudi}
-              onChange={(e) => setMudi(e.target.value)}
-              className="h-16 text-center text-3xl font-semibold"
-            />
-            <FieldError errors={fe.mudi_count} />
-          </div>
-          <div className="flex items-center gap-3">
-            <Label htmlFor="extra_nuts" className="shrink-0">
-              Extra nuts
-            </Label>
-            <Input
-              id="extra_nuts"
-              name="extra_nuts"
-              inputMode="numeric"
-              autoComplete="off"
-              placeholder="0"
-              value={extra}
-              onChange={(e) => setExtra(e.target.value)}
-              className="h-11 w-28"
-            />
-            <p className="ml-auto text-lg font-semibold" aria-live="polite">
-              {nuts !== null ? `= ${nuts.toLocaleString('en-IN')} nuts` : ''}
+        <div className="space-y-3">
+          <GradeRow
+            label={t('Large')}
+            mudiName="large_mudi"
+            looseName="large_loose"
+            mudi={largeMudi}
+            onMudi={setLargeMudi}
+            loose={largeLoose}
+            onLoose={setLargeLoose}
+            errors={fe}
+          />
+          <GradeRow
+            label={t('Small')}
+            mudiName="small_mudi"
+            looseName="small_loose"
+            mudi={smallMudi}
+            onMudi={setSmallMudi}
+            loose={smallLoose}
+            onLoose={setSmallLoose}
+            errors={fe}
+          />
+          {nuts > 0 && (
+            <p className="text-lg font-semibold" aria-live="polite">
+              {`= ${nuts.toLocaleString('en-IN')} ${t('billable nuts')}`}
             </p>
-          </div>
-          <FieldError errors={fe.extra_nuts} />
+          )}
+          <p className="text-xs text-muted-foreground">
+            <T>Large: 1 mudi = 200 nuts. Small: 1 mudi = 100 nuts, 2 loose = 1 nut.</T>
+          </p>
         </div>
       ) : (
         <div className="space-y-1">
-          <Label htmlFor="weight_ton">Weight (tons)</Label>
+          <Label htmlFor="weight_ton">
+            <T>Weight (tons)</T>
+          </Label>
           <Input
             id="weight_ton"
             name="weight_ton"
@@ -203,68 +282,60 @@ export function HarvestForm({ action, farms, today, marketNames, lastMarket, ini
         </div>
       )}
 
-      <div className="space-y-1">
-        <Label htmlFor="sale_rate">Sale rate ({method === 'mudi' ? '₹/nut' : '₹/ton'}, optional)</Label>
-        <div className="flex items-center gap-3">
-          <Input
-            id="sale_rate"
-            name="sale_rate"
-            inputMode="decimal"
-            autoComplete="off"
-            value={rate}
-            onChange={(e) => setRate(e.target.value)}
-            className="h-11 w-32"
-          />
-          <p className="ml-auto text-lg font-semibold" aria-live="polite">
-            {revenue !== null ? formatINR(revenue) : ''}
-          </p>
-        </div>
-        <FieldError errors={fe.sale_rate} />
-      </div>
-
-      {rateNum !== null && (
-        <div className="space-y-2 rounded-lg border p-3">
-          <label className="flex items-center gap-2 text-sm">
+      {initial ? (
+        <p className="rounded-lg border p-3 text-sm text-muted-foreground">
+          <T>Sale is managed on the harvest page.</T>{' '}
+          <Link href={`/harvests/${initial.id}`} className="underline">
+            <T>Open harvest page</T>
+          </Link>
+        </p>
+      ) : (
+        <div className="space-y-2">
+          <label className="flex items-center gap-2 text-base font-medium">
             <input
               type="checkbox"
-              name="save_as_market_rate"
-              checked={saveRate}
-              onChange={(e) => setSaveOverride(e.target.checked)}
+              name="sold_today"
+              checked={sold}
+              onChange={(e) => setSold(e.target.checked)}
               className="size-5"
             />
-            Save as market rate
+            <T>Sold today</T>
           </label>
-          {saveRate && (
-            <div className="space-y-1">
-              <Label htmlFor="market_name">Market name</Label>
-              <Input
-                id="market_name"
-                name="market_name"
-                list="market-names"
-                value={market}
-                onChange={(e) => setMarket(e.target.value)}
-                className="h-11"
-              />
-              <datalist id="market-names">
-                {marketNames.map((n) => (
-                  <option key={n} value={n} />
-                ))}
-              </datalist>
-              <FieldError errors={fe.market_name} />
-            </div>
+          {/* Unmounted when unchecked so no sale_* field is submitted. */}
+          {sold && (
+            <SaleFields
+              method={method}
+              qty={saleQty}
+              defaults={{ sale_date: date }}
+              minDate={date}
+              suggestions={suggestions}
+              fieldErrors={fe}
+            />
           )}
         </div>
       )}
 
+      <MarketRateFields
+        method={method}
+        markets={marketNames}
+        defaults={{
+          market_name: initial ? initial.linked_market_name : lastMarket,
+          market_rate: initial?.linked_market_rate,
+        }}
+        fieldErrors={fe}
+      />
+
       <div className="space-y-1">
-        <Label htmlFor="notes">Notes (optional)</Label>
+        <Label htmlFor="notes">
+          <T>Notes (optional)</T>
+        </Label>
         <Input id="notes" name="notes" value={notes} onChange={(e) => setNotes(e.target.value)} className="h-11" />
       </div>
 
       {state && !state.ok && <p className="text-sm text-destructive">{state.error}</p>}
       {state?.ok && state.warning && <p className="text-sm text-amber-700">{state.warning}</p>}
       <Button type="submit" disabled={pending} className="h-12 w-full">
-        {pending ? 'Saving...' : submitLabel}
+        {pending ? t('Saving...') : t(submitLabel)}
       </Button>
     </form>
   )

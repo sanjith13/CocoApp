@@ -7,7 +7,8 @@ import { createServerClient } from '@/lib/supabase/server'
 import { Card } from '@/components/ui/card'
 import { PromptActions } from '@/components/reports/PromptActions'
 import { RegenerateButton } from '@/components/reports/RegenerateButton'
-import { formatINR, formatPct } from '@/lib/domain/format'
+import { formatINR } from '@/lib/domain/format'
+import { harvestRows } from '@/lib/reports/format'
 import type { ReportSnapshot } from '@/lib/reports/snapshot'
 
 const formatGenerated = (iso: string) =>
@@ -65,7 +66,6 @@ async function Report({ params }: { params: Promise<{ id: string }> }) {
   const h = s.harvest
   const w = s.weather
   const f = s.fertilizer
-  const qty = `${h.quantity} ${h.unit}${h.nuts !== undefined ? ` (${h.nuts.toLocaleString('en-IN')} nuts)` : ''}`
 
   const generatedOn = formatGenerated(data.generated_at)
 
@@ -86,15 +86,9 @@ async function Report({ params }: { params: Promise<{ id: string }> }) {
         )}
       </Section>
       <Section title="Harvest">
-        <Row k="Date" v={h.date} />
-        <Row k="Quantity" v={qty} />
-        <Row k="Previous" v={h.previous ? `${h.previous.quantity} ${h.previous.unit}` : '—'} />
-        <Row k="Change" v={formatPct(h.changePct)} />
-        <Row k="Period" v={`${s.period.start} to ${s.period.end}`} />
-        <Row
-          k="Revenue"
-          v={h.revenue !== null ? formatINR(h.revenue) : h.estimatedRevenue !== null ? `est. ${formatINR(h.estimatedRevenue)}` : '—'}
-        />
+        {harvestRows(h, s.period).map((r) => (
+          <Row key={r.k} k={r.k} v={r.v} />
+        ))}
       </Section>
       <Section title="Weather">
         {w.daysWithData < w.daysInPeriod && (

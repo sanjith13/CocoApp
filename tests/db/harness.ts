@@ -27,6 +27,7 @@ grant execute on all functions in schema public to authenticated;
 export type TestDb = {
   db: PGlite
   asUser<T>(userId: string, fn: (tx: Transaction) => Promise<T>): Promise<T>
+  applyMigration(prefix: string): Promise<void>
   asService<T>(fn: (tx: Transaction) => Promise<T>): Promise<T>
   createUser(): Promise<string>
   close(): Promise<void>
@@ -39,10 +40,12 @@ function migrationFiles(): string[] {
     .sort()
 }
 
-export async function createTestDb(): Promise<TestDb> {
+// upTo: apply migrations only through the one whose filename starts with this prefix, e.g. 0011.
+export async function createTestDb(opts: { upTo?: string } = {}): Promise<TestDb> {
   const db = new PGlite()
   await db.exec(BOOTSTRAP_SQL)
   for (const file of migrationFiles()) {
+    if (opts.upTo && file.slice(0, opts.upTo.length) > opts.upTo) break
     await db.exec(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'))
   }
   await db.exec(GRANTS_SQL)
@@ -58,6 +61,12 @@ export async function createTestDb(): Promise<TestDb> {
         return fn(tx)
       }),
     asService: (fn) => db.transaction((tx) => fn(tx)),
+    async applyMigration(prefix) {
+      const file = migrationFiles().find((f) => f.startsWith(prefix))
+      if (!file) throw new Error('no migration ' + prefix)
+      await db.exec(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'))
+      await db.exec(GRANTS_SQL)
+    },
     close: () => db.close(),
     async createUser() {
       const r = await db.query<{ id: string }>(
