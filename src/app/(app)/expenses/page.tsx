@@ -14,12 +14,12 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 async function FormLoader() {
   const supabase = await createServerClient()
   const [farms, used] = await Promise.all([
-    supabase.from('farms').select('id, name').eq('active', true).order('name'),
+    supabase.from('farms').select('id, name, acreage').eq('active', true).order('name'),
     supabase.from('expenses').select('category').limit(1000),
   ])
   if (farms.error) return <p className="text-destructive">{farms.error.message}</p>
   const categories = [...new Set((used.data ?? []).map((r) => r.category as string))]
-  return <ExpenseForm farms={farms.data ?? []} today={todayIST()} categories={categories} />
+  return <ExpenseForm farms={(farms.data ?? []).map((f) => ({ ...f, acreage: Number(f.acreage ?? 0) }))} today={todayIST()} categories={categories} />
 }
 
 async function Summary() {
@@ -80,32 +80,47 @@ async function Summary() {
 
 async function Recent() {
   const supabase = await createServerClient()
-  const [{ data: rows, error }, { data: farms }] = await Promise.all([
-    supabase.from('expenses').select('id, farm_id, date, category, amount, notes').order('date', { ascending: false }).limit(50),
-    supabase.from('farms').select('id, name'),
-  ])
+  const { data: rows, error } = await supabase
+    .from('expenses')
+    .select('id, date, category, amount, notes, expense_shares(farm_id, farms(name))')
+    .order('date', { ascending: false })
+    .limit(50)
   if (error) return <p className="text-destructive">{error.message}</p>
   if (!rows?.length) return <p className="text-muted-foreground"><T>No expenses recorded.</T></p>
-  const farmName = new Map((farms ?? []).map((f) => [f.id, f.name]))
+  const farmNames = (r: (typeof rows)[number]) =>
+    (r.expense_shares ?? []).map((s) => {
+      const f = (Array.isArray(s.farms) ? s.farms[0] : s.farms) as { name: string } | null | undefined
+      return f?.name ?? 'Farm'
+    }).sort((a, b) => a.localeCompare(b))
   return (
     <section className="space-y-2">
       <h2 className="font-medium"><T>Recent expenses</T></h2>
       <ul className="space-y-3">
-        {rows.map((r) => (
-          <li key={r.id}>
-            <Card className="p-4">
-              <div className="flex items-baseline justify-between">
-                <span className="font-medium"><T>{cap(r.category)}</T></span>
-                <span className="font-semibold">{formatINR(Number(r.amount))}</span>
-              </div>
-              <div className="text-sm text-muted-foreground">
-                {farmName.get(r.farm_id) ?? 'Farm'} · {r.date}
-              </div>
-              {r.notes ? <div className="text-sm">{r.notes}</div> : null}
-              <ConfirmDeleteButton id={r.id} action={deleteExpense} />
-            </Card>
-          </li>
-        ))}
+        {rows.map((r) => {
+          const names = farmNames(r)
+          return (
+            <li key={r.id}>
+              <Card className="p-4">
+                <div className="flex items-baseline justify-between">
+                  <span className="font-medium"><T>{cap(r.category)}</T></span>
+                  <span className="font-semibold">{formatINR(Number(r.amount))}</span>
+                </div>
+                <div className="text-sm text-muted-foreground">
+                  {names.length > 1 ? (
+                    <>
+                      <T>Shared:</T> {names.join(', ')}
+                    </>
+                  ) : (
+                    (names[0] ?? 'Farm')
+                  )}{' '}
+                  · {r.date}
+                </div>
+                {r.notes ? <div className="text-sm">{r.notes}</div> : null}
+                <ConfirmDeleteButton id={r.id} action={deleteExpense} />
+              </Card>
+            </li>
+          )
+        })}
       </ul>
     </section>
   )
