@@ -131,6 +131,7 @@ const ta: Record<string, string> = {
   'at latest rate': 'சமீபத்திய விலையில்',
   'No market rate yet': 'சந்தை விலை இன்னும் இல்லை',
   'vs market on sale day:': 'விற்பனை நாளின் சந்தையுடன் ஒப்பிட:',
+  'vs market on sale day: no market rate': 'விற்பனை நாளின் சந்தையுடன் ஒப்பிட: சந்தை விலை இல்லை',
   Sold: 'விற்றது',
   Unsold: 'விற்கப்படாதது',
   'Unsold only': 'விற்கப்படாதவை மட்டும்',

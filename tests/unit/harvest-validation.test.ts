@@ -13,6 +13,9 @@ describe('harvestSchema grades', () => {
   it('requires some mudi when all grades are blank', () => {
     expect(errs({ method: 'mudi' }).large_mudi).toEqual(['Enter Large or Small mudi'])
   })
+  it('rejects a lone loose small nut (zero billable nuts)', () => {
+    expect(errs({ method: 'mudi', small_loose: '1' }).large_mudi).toEqual(['Enter Large or Small mudi'])
+  })
   it('accepts large only, small only, or both', () => {
     expect(parse({ method: 'mudi', large_mudi: 10 }).success).toBe(true)
     expect(parse({ method: 'mudi', small_mudi: 2.5 }).success).toBe(true)

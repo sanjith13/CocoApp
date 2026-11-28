@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { billableNuts } from '../domain/harvest'
 import { blankToUndefined, isoDate, optionalText } from './common'
 import { buildMarketRate, checkMarketPair, marketPairFields, saleLooseFields } from './sale'
 import type { MarketRateRow, SaleRow } from './sale'
@@ -55,7 +56,14 @@ export const harvestSchema = z
     const fail = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message })
     if (d.method === 'mudi') {
       if (d.weight_ton !== undefined) fail('weight_ton', 'Not allowed for the mudi method')
-      if (d.large_mudi + d.large_loose + d.small_mudi + d.small_loose === 0) {
+      if (
+        billableNuts({
+          largeMudi: d.large_mudi,
+          largeLoose: d.large_loose,
+          smallMudi: d.small_mudi,
+          smallLoose: d.small_loose,
+        }) === 0
+      ) {
         fail('large_mudi', 'Enter Large or Small mudi')
       }
     } else {

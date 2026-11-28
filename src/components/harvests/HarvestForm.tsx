@@ -254,9 +254,11 @@ export function HarvestForm({ action, farms, today, marketNames, lastMarket, sug
             onLoose={setSmallLoose}
             errors={fe}
           />
-          <p className="text-lg font-semibold" aria-live="polite">
-            {`= ${nuts.toLocaleString('en-IN')} ${t('billable nuts')}`}
-          </p>
+          {nuts > 0 && (
+            <p className="text-lg font-semibold" aria-live="polite">
+              {`= ${nuts.toLocaleString('en-IN')} ${t('billable nuts')}`}
+            </p>
+          )}
           <p className="text-xs text-muted-foreground">
             <T>Large: 1 mudi = 200 nuts. Small: 1 mudi = 100 nuts, 2 loose = 1 nut.</T>
           </p>

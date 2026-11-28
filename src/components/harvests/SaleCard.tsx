@@ -46,6 +46,11 @@ export function SaleCard({ s }: { s: SaleCardData }) {
         </span>
         <span>{formatINR(s.net_revenue)}</span>
       </div>
+      {gain === null && (
+        <p className="text-sm text-muted-foreground">
+          <T>vs market on sale day: no market rate</T>
+        </p>
+      )}
       {gain !== null && (
         <p className={`text-sm ${gain < 0 ? 'text-destructive' : 'text-green-700'}`}>
           <T>vs market on sale day:</T> {sign}
