@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { NPK_DEFAULT_G, previewApplication, progressPct, progressState } from '@/lib/domain/fertilizer'
+import { NPK_DEFAULT_G, previewApplication, progressPct, progressState, summarizeCost } from '@/lib/domain/fertilizer'
 
 const manure = { unit: 'load' as const, kg_per_load: 2000, n_pct: 1, p_pct: 0.5, k_pct: 1 }
 const urea = { unit: 'kg' as const, kg_per_load: null, n_pct: 46, p_pct: 0, k_pct: 0 }
@@ -56,4 +56,15 @@ describe('progress', () => {
     expect(progressState(150)).toBe('met')
     expect(progressState(150.1)).toBe('over')
   })
+})
+
+describe('summarizeCost', () => {
+  const r = (fertilizer_name: string, n: number, cost: number | null) => ({ fertilizer_name, n_kg: n, p_kg: 0, k_kg: 0, cost })
+  it('groups, sorts cheapest first, excludes uncosted rows from rate', () => {
+    const out = summarizeCost([r('A', 10, 100), r('A', 10, null), r('B', 10, 50), r('C', 5, null)])
+    expect(out.map((x) => x.name)).toEqual(['B', 'A', 'C'])
+    expect(out[1]).toEqual({ name: 'A', nutrientKg: 20, cost: 100, costPerNutrientKg: 10 })
+    expect(out[2].costPerNutrientKg).toBeNull()
+  })
+  it('empty', () => expect(summarizeCost([])).toEqual([]))
 })

@@ -204,6 +204,14 @@ const ta: Record<string, string> = {
   'Not allowed': 'அனுமதி இல்லை',
   'Built-in fertilizer not found': 'உள்ளமைந்த உரம் இல்லை',
   'Could not update the fertilizer.': 'உரத்தைப் புதுப்பிக்க முடியவில்லை.',
+  'NPK this year': 'இந்த ஆண்டு NPK',
+  'trees': 'மரங்கள்',
+  'Add tree count to see targets': 'இலக்குகளைக் காண மர எண்ணிக்கையைச் சேர்க்கவும்',
+  'Over target': 'இலக்கை மீறியது',
+  'Cost per nutrient': 'ஊட்டச்சத்து செலவு',
+  'per kg nutrient': 'கிலோ ஊட்டச்சத்துக்கு',
+  'loads': 'லோடுகள்',
+  'No applications in this year.': 'இந்த ஆண்டில் பயன்பாடுகள் இல்லை.',
 }
 
 export const dictionaries: Record<Lang, Record<string, string>> = { en: {}, ta }
