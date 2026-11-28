@@ -274,7 +274,7 @@ export async function MarketPanel({ farm }: PanelProps) {
   const today = todayIST()
   const since = yearsAgo(today, 1)
   const monthSince = monthsAgoFirst(today, 36)
-  const [weekly, revenue] = await Promise.all([
+  const [weekly, revenue, sales] = await Promise.all([
     fetchAll((a, b) =>
       supabase
         .from('market_weekly')
@@ -287,14 +287,20 @@ export async function MarketPanel({ farm }: PanelProps) {
     ),
     fetchAll((a, b) =>
       farmScope(farm)(
-        supabase.from('harvest_stats').select('id, harvest_date, revenue, estimated_revenue').gte('harvest_date', monthSince),
+        supabase.from('harvest_stats').select('id, harvest_date, estimated_revenue').gte('harvest_date', monthSince),
       )
         .order('harvest_date')
         .order('id')
         .range(a, b),
     ),
+    fetchAll((a, b) =>
+      farmScope(farm)(supabase.from('sales_monthly').select('farm_id, method, month, net').gte('month', monthSince))
+        .order('month')
+        .order('method')
+        .range(a, b),
+    ),
   ])
-  const err = weekly.error ?? revenue.error
+  const err = weekly.error ?? revenue.error ?? sales.error
   if (err) return <PanelError message={err.message} />
 
   const types = (Object.keys(RATE_LABELS) as RateType[]).filter((t) =>
@@ -303,7 +309,7 @@ export async function MarketPanel({ farm }: PanelProps) {
   const revRows = toRows(
     'x',
     {
-      actual: sumBy(revenue.data ?? [], (r) => String(r.harvest_date).slice(0, 7) + '-01', (r) => num(r.revenue)),
+      actual: sumBy(sales.data ?? [], (r) => String(r.month).slice(0, 7) + '-01', (r) => num(r.net)),
       estimated: sumBy(revenue.data ?? [], (r) => String(r.harvest_date).slice(0, 7) + '-01', (r) => num(r.estimated_revenue)),
     },
     monthLabel,
