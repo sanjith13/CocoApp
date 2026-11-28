@@ -71,3 +71,13 @@ export const fertilizerSchema = z
 
 export type ApplicationInput = z.infer<typeof applicationSchema>
 export type FertilizerInput = z.infer<typeof fertilizerSchema>
+
+// Admin edit of a built-in row: NPK % always; kg_per_load only when provided (load types).
+export const builtinFertilizerSchema = z.object({
+  id: z.string().uuid('Invalid id'),
+  n_pct: pct(),
+  p_pct: pct(),
+  k_pct: pct(),
+  kg_per_load: z
+    .preprocess(blankToUndefined, z.coerce.number({ error: 'Must be a number' }).positive('Must be above 0').max(99999999, 'Too large').optional()),
+})

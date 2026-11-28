@@ -56,10 +56,19 @@ async function FormLoader() {
   const supabase = await createServerClient()
   const [farms, ferts] = await Promise.all([
     supabase.from('farms').select('id, name').eq('active', true).order('name'),
-    supabase.from('fertilizer_master').select('id, name').order('name'),
+    supabase.from('fertilizer_master').select('id, name, name_ta, unit, kg_per_load, n_pct, p_pct, k_pct').order('name'),
   ])
   if (farms.error) return <p className="text-destructive">{farms.error.message}</p>
-  return <ApplicationForm farms={farms.data ?? []} fertilizers={ferts.data ?? []} today={todayIST()} />
+  return <ApplicationForm farms={farms.data ?? []} fertilizers={(ferts.data ?? []).map((f) => ({
+        id: f.id,
+        name: f.name,
+        name_ta: f.name_ta,
+        unit: f.unit as 'kg' | 'load',
+        kg_per_load: f.kg_per_load === null ? null : Number(f.kg_per_load),
+        n_pct: Number(f.n_pct),
+        p_pct: Number(f.p_pct),
+        k_pct: Number(f.k_pct),
+      }))} today={todayIST()} />
 }
 
 export default function Page() {

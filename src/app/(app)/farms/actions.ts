@@ -51,11 +51,14 @@ export async function createFarm(_prev: ActionResult | null, form: FormData): Pr
 export async function updateFarm(farmId: string, _prev: ActionResult | null, form: FormData): Promise<ActionResult> {
   const parsed = farmSchema.omit({ tree_count: true }).safeParse(Object.fromEntries(form))
   if (!parsed.success) return fail(parsed.error)
+  const payload: Record<string, unknown> = { ...parsed.data }
+  // Only touch NPK targets when the form actually carries them (other callers must not reset them).
+  for (const k of ['npk_target_n_g', 'npk_target_p_g', 'npk_target_k_g']) if (!form.has(k)) delete payload[k]
   const supabase = await createServerClient()
   const { data: before } = await supabase.from('farms').select('latitude, longitude').eq('id', farmId).maybeSingle()
   const { error } = await supabase
     .from('farms')
-    .update({ ...parsed.data, updated_at: new Date().toISOString() })
+    .update({ ...payload, updated_at: new Date().toISOString() })
     .eq('id', farmId)
   if (error) return { ok: false, error: error.message }
   const moved =
