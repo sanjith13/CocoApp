@@ -12,8 +12,10 @@ import { updateFarm } from '../actions'
 async function FarmDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const supabase = await createServerClient()
-  const [{ data: farm }, { data: history }, { data: varieties }] = await Promise.all([
+  const [{ data: farm }, { data: targets }, { data: history }, { data: varieties }] = await Promise.all([
     supabase.from('farms_with_trees').select('*').eq('id', id).maybeSingle(),
+    // farms_with_trees was created before the NPK columns existed, so read them from farms
+    supabase.from('farms').select('npk_target_n_g, npk_target_p_g, npk_target_k_g').eq('id', id).maybeSingle(),
     supabase.from('farm_tree_counts').select('effective_date, tree_count').eq('farm_id', id).order('effective_date', { ascending: false }),
     supabase.from('farm_varieties').select('variety_name, tree_count').eq('farm_id', id).order('variety_name'),
   ])
@@ -59,7 +61,7 @@ async function FarmDetail({ params }: { params: Promise<{ id: string }> }) {
 
       <section className="space-y-3">
         <h2 className="font-medium">Farm details</h2>
-        <FarmForm action={updateFarm.bind(null, id)} farm={farm} submitLabel="Save changes" />
+        <FarmForm action={updateFarm.bind(null, id)} farm={{ ...farm, ...targets }} submitLabel="Save changes" />
       </section>
     </div>
   )

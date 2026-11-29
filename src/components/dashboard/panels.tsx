@@ -1,3 +1,7 @@
+import Link from 'next/link'
+import { T } from '@/lib/i18n/client'
+import { moneyYears } from '@/lib/domain/money'
+import { progressPct, progressState } from '@/lib/domain/fertilizer'
 import { createServerClient } from '@/lib/supabase/server'
 import { Card } from '@/components/ui/card'
 import { LineTrend } from '@/components/charts/LineTrend'
@@ -214,11 +218,78 @@ export async function WeatherPanel({ farm }: PanelProps) {
 
 // ---------------------------------------------------------------- Fertilizer
 
-export async function FertilizerPanel({ farm }: PanelProps) {
+type NpkFarm = {
+  farm_id: string
+  farm_name: string
+  trees: number
+  target: [number, number, number]
+  applied: [number, number, number]
+}
+
+const nf = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 })
+const yearPill = (active: boolean) =>
+  `shrink-0 rounded-full border px-3 py-1.5 text-sm ${active ? 'bg-primary text-primary-foreground' : 'bg-background'}`
+
+function NpkBlock({ f, year }: { f: NpkFarm; year: number }) {
+  return (
+    <Card className="gap-2 p-4">
+      <h3 className="font-medium">
+        <T>NPK this year</T> {year} — {f.farm_name} ({nf.format(f.trees)} <T>trees</T>)
+      </h3>
+      {f.trees === 0 ? (
+        <Link href={`/farms/${f.farm_id}`} className="text-sm underline">
+          <T>Add tree count to see targets</T>
+        </Link>
+      ) : (
+        <div className="space-y-2">
+          {(['N', 'P', 'K'] as const).map((label, i) => {
+            const pct = progressPct(f.applied[i], f.target[i])
+            if (pct === null) return null
+            const state = progressState(pct)
+            return (
+              <div key={label} className="space-y-1">
+                <div className="flex items-baseline justify-between gap-2 text-sm">
+                  <span className="font-medium">{label}</span>
+                  <span>
+                    {nf.format(f.applied[i])} / {nf.format(f.target[i])} kg · {nf.format(pct)}%
+                  </span>
+                </div>
+                <div
+                  role="progressbar"
+                  aria-label={label}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.min(100, Math.round(pct))}
+                  className="h-2.5 overflow-hidden rounded-full bg-muted"
+                >
+                  <div
+                    className={`h-full rounded-full ${state === 'low' ? 'bg-amber-500' : 'bg-green-600'}`}
+                    style={{ width: `${Math.min(100, pct)}%` }}
+                  />
+                </div>
+                {state === 'over' && (
+                  <p className="text-xs text-amber-600">
+                    <T>Over target</T>
+                  </p>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </Card>
+  )
+}
+
+type FertProps = PanelProps & { year: number; currentYear: number; hrefFor: (year: number) => string }
+
+export async function FertilizerPanel({ farm, year, currentYear, hrefFor }: FertProps) {
   const supabase = await createServerClient()
   const scope = farmScope(farm)
   const monthSince = monthsAgoFirst(todayIST(), 36)
-  const [npk, yieldRows] = await Promise.all([
+  const [progress, dates, npk, yieldRows] = await Promise.all([
+    supabase.rpc('npk_progress', { p_year: year }),
+    fetchAll((a, b) => scope(supabase.from('fertilizer_npk').select('id, date')).order('date').order('id').range(a, b)),
     fetchAll((a, b) =>
       scope(supabase.from('npk_monthly').select('farm_id, month, n_kg, p_kg, k_kg').gte('month', monthSince))
         .order('month')
@@ -233,8 +304,20 @@ export async function FertilizerPanel({ farm }: PanelProps) {
         .range(a, b),
     ),
   ])
-  const err = npk.error ?? yieldRows.error
+  const err = progress.error ?? dates.error ?? npk.error ?? yieldRows.error
   if (err) return <PanelError message={err.message} />
+  const years = moneyYears((dates.data ?? []).map((r: { date: string }) => String(r.date)), currentYear)
+  if (!years.includes(year)) years.push(year)
+  years.sort((a, b) => b - a)
+  const blocks: NpkFarm[] = ((progress.data ?? []) as Record<string, unknown>[])
+    .filter((r) => !farm || r.farm_id === farm)
+    .map((r) => ({
+      farm_id: String(r.farm_id),
+      farm_name: String(r.farm_name),
+      trees: Number(r.trees ?? 0),
+      target: [Number(r.target_n_kg), Number(r.target_p_kg), Number(r.target_k_kg)],
+      applied: [Number(r.applied_n_kg), Number(r.applied_p_kg), Number(r.applied_k_kg)],
+    }))
   const lists = {
     n: sumBy(npk.data ?? [], (r) => r.month, (r) => num(r.n_kg)),
     p: sumBy(npk.data ?? [], (r) => r.month, (r) => num(r.p_kg)),
@@ -249,6 +332,16 @@ export async function FertilizerPanel({ farm }: PanelProps) {
   ]
   return (
     <div className="space-y-4">
+      <nav aria-label="Year" className="-mx-4 flex gap-2 overflow-x-auto px-4">
+        {years.map((y) => (
+          <Link key={y} href={hrefFor(y)} className={yearPill(y === year)}>
+            {y}
+          </Link>
+        ))}
+      </nav>
+      {blocks.map((b) => (
+        <NpkBlock key={b.farm_id} f={b} year={year} />
+      ))}
       <Section title="Nutrients applied" note="Monthly N, P and K in kg">
         <StackedBars data={rows} xKey="x" series={nutrients} />
       </Section>

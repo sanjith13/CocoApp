@@ -23,6 +23,20 @@ describe('farmSchema', () => {
   })
 })
 
+describe('npk targets', () => {
+  it('blank or missing is null', () => {
+    const r = farmSchema.safeParse({ ...base, npk_target_n_g: '', npk_target_p_g: undefined })
+    expect(r.success).toBe(true)
+    if (r.success) expect(r.data).toMatchObject({ npk_target_n_g: null, npk_target_p_g: null, npk_target_k_g: null })
+  })
+  it('accepts >= 0 and rejects negative', () => {
+    const r = farmSchema.safeParse({ ...base, npk_target_n_g: '0', npk_target_k_g: '1200' })
+    expect(r.success).toBe(true)
+    if (r.success) expect(r.data).toMatchObject({ npk_target_n_g: 0, npk_target_k_g: 1200 })
+    expect(farmSchema.safeParse({ ...base, npk_target_p_g: '-1' }).success).toBe(false)
+  })
+})
+
 describe('blank and optional handling', () => {
   it.each(['latitude', 'longitude', 'acreage', 'tree_count'])('rejects blank %s', (k) => {
     expect(farmSchema.safeParse({ ...base, [k]: '' }).success).toBe(false)

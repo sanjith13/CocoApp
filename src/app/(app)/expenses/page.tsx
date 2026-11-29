@@ -87,6 +87,11 @@ async function Recent() {
     .limit(50)
   if (error) return <p className="text-destructive">{error.message}</p>
   if (!rows?.length) return <p className="text-muted-foreground"><T>No expenses recorded.</T></p>
+  const { data: linked } = await supabase
+    .from('fertilizer_applications')
+    .select('expense_id')
+    .in('expense_id', rows.map((r) => r.id))
+  const fromFertilizer = new Set((linked ?? []).map((l) => l.expense_id as string))
   const farmNames = (r: (typeof rows)[number]) =>
     (r.expense_shares ?? []).map((s) => {
       const f = (Array.isArray(s.farms) ? s.farms[0] : s.farms) as { name: string } | null | undefined
@@ -116,7 +121,11 @@ async function Recent() {
                   · {r.date}
                 </div>
                 {r.notes ? <div className="text-sm">{r.notes}</div> : null}
-                <ConfirmDeleteButton id={r.id} action={deleteExpense} />
+                {fromFertilizer.has(r.id) ? (
+                  <div className="mt-1 text-xs text-muted-foreground"><T>From fertilizer log</T></div>
+                ) : (
+                  <ConfirmDeleteButton id={r.id} action={deleteExpense} />
+                )}
               </Card>
             </li>
           )

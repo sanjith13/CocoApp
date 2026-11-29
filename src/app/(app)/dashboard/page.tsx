@@ -38,8 +38,8 @@ function href(sp: Cur) {
   if (sp.farm) p.set('farm', sp.farm)
   p.set('tab', sp.tab)
   if (sp.tab === 'production') p.set('unit', sp.unit)
+  if (sp.tab === 'money' || sp.tab === 'fertilizer') p.set('year', String(sp.year))
   if (sp.tab === 'money') {
-    p.set('year', String(sp.year))
     p.set('sort', sp.sort)
     p.set('period', sp.period)
   }
@@ -110,6 +110,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   const sort = SORTS.find((s) => s === sp.sort) ?? 'profit_acre'
   const period: MoneyPeriod = sp.period === 'quarterly' ? 'quarterly' : 'monthly'
   const cur: Cur = { farm, tab, unit, year, sort, period }
+  const fertHref = (y: number) => href({ ...cur, tab: 'fertilizer', year: y })
   const moneyHref = (patch: MoneyPatch) => href({ ...cur, tab: 'money', ...patch })
   const fallback = <Loading />
   return (
@@ -147,7 +148,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
       <Suspense key={`${tab}-${farm}-${unit}-${year}-${sort}-${period}`} fallback={fallback}>
         {tab === 'production' && <ProductionPanel farm={farm} unit={unit} />}
         {tab === 'weather' && <WeatherPanel farm={farm} />}
-        {tab === 'fertilizer' && <FertilizerPanel farm={farm} />}
+        {tab === 'fertilizer' && <FertilizerPanel farm={farm} year={year} currentYear={currentYear} hrefFor={fertHref} />}
         {tab === 'market' && <MarketPanel farm={farm} />}
         {tab === 'pests' && <PestsPanel farm={farm} />}
         {tab === 'money' && (

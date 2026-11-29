@@ -5,6 +5,8 @@ const from = vi.hoisted(() => vi.fn())
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/lib/reports/generate', () => ({ generateReportsAround: gen }))
 vi.mock('@/lib/supabase/server', () => ({ createServerClient: async () => ({ from }) }))
+vi.mock('@/lib/auth/admin', () => ({ getAdminUser: vi.fn() }))
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: vi.fn() }))
 
 import { regenerateReport } from '@/app/(app)/reports/actions'
 import { deleteMarketRate } from '@/app/(app)/market/actions'

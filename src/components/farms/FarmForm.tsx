@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { geocode, type GeocodeResult } from '@/lib/weather/openMeteo'
+import { useT } from '@/lib/i18n/client'
 import type { ActionResult } from '@/app/(app)/farms/actions'
 
 type Farm = {
@@ -14,6 +15,9 @@ type Farm = {
   longitude: number
   acreage: number
   soil_type: string | null
+  npk_target_n_g?: number | null
+  npk_target_p_g?: number | null
+  npk_target_k_g?: number | null
 }
 
 type Props = {
@@ -28,6 +32,7 @@ function FieldError({ errors }: { errors?: string[] }) {
 
 export function FarmForm({ action, farm, submitLabel }: Props) {
   const [state, formAction, pending] = useActionState(action, null)
+  const t = useT()
   const fe = state && !state.ok ? (state.fieldErrors ?? {}) : {}
   const [lat, setLat] = useState(farm ? String(farm.latitude) : '')
   const [lon, setLon] = useState(farm ? String(farm.longitude) : '')
@@ -159,6 +164,28 @@ export function FarmForm({ action, farm, submitLabel }: Props) {
         <Label htmlFor="soil_type">Soil type (optional)</Label>
         <Input id="soil_type" name="soil_type" defaultValue={farm?.soil_type ?? ''} className="h-11" />
       </div>
+
+      {farm && (
+        <div className="space-y-2 rounded-lg border p-3">
+          <Label>{t('Yearly NPK target (g per tree)')}</Label>
+          <p className="text-xs text-muted-foreground">{t('Blank = TNAU default 560 / 320 / 1200 g')}</p>
+          <div className="grid grid-cols-3 gap-3">
+            {(
+              [
+                ['npk_target_n_g', 'N', '560'],
+                ['npk_target_p_g', 'P', '320'],
+                ['npk_target_k_g', 'K', '1200'],
+              ] as const
+            ).map(([k, label, ph]) => (
+              <div key={k} className="space-y-1">
+                <Label htmlFor={k}>{label} (g)</Label>
+                <Input id={k} name={k} type="number" step="any" min={0} inputMode="decimal" placeholder={ph} defaultValue={farm[k] ?? ''} className="h-11" />
+                <FieldError errors={fe[k]} />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {state && !state.ok && <p className="text-sm text-destructive">{state.error}</p>}
       {state?.ok && <p className="text-sm text-green-700">Saved.</p>}

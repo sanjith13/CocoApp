@@ -1,24 +1,34 @@
 'use client'
 
-import { useActionState } from 'react'
+import { useActionState, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { saveFertilizer } from '@/app/(app)/fertilizer/actions'
+import { useT } from '@/lib/i18n/client'
 
 function FieldError({ errors }: { errors?: string[] }) {
-  return errors?.length ? <p className="text-sm text-destructive">{errors[0]}</p> : null
+  const t = useT()
+  return errors?.length ? <p className="text-sm text-destructive">{t(errors[0])}</p> : null
 }
 
 export function FertilizerForm() {
   const [state, formAction, pending] = useActionState(saveFertilizer, null)
+  const t = useT()
+  const [unit, setUnit] = useState<'kg' | 'load'>('kg')
   const fe = state && !state.ok ? (state.fieldErrors ?? {}) : {}
   return (
     <form action={formAction} className="space-y-3">
-      <div className="space-y-1">
-        <Label htmlFor="name">Name</Label>
-        <Input id="name" name="name" className="h-11" />
-        <FieldError errors={fe.name} />
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1">
+          <Label htmlFor="name">{t('Name')}</Label>
+          <Input id="name" name="name" className="h-11" />
+          <FieldError errors={fe.name} />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="name_ta">{t('Tamil name (optional)')}</Label>
+          <Input id="name_ta" name="name_ta" className="h-11" />
+        </div>
       </div>
       <div className="grid grid-cols-3 gap-3">
         {(['n_pct', 'p_pct', 'k_pct'] as const).map((k) => (
@@ -29,10 +39,34 @@ export function FertilizerForm() {
           </div>
         ))}
       </div>
-      {state && !state.ok && <p className="text-sm text-destructive">{state.error}</p>}
-      {state?.ok && <p className="text-sm text-green-700">Fertilizer added.</p>}
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1">
+          <Label htmlFor="unit">{t('Sold by')}</Label>
+          <select
+            id="unit"
+            name="unit"
+            value={unit}
+            onChange={(e) => setUnit(e.target.value as 'kg' | 'load')}
+            className="h-11 w-full rounded-lg border border-input bg-background px-3 text-base"
+          >
+            <option value="kg">{t('kg')}</option>
+            <option value="load">{t('load')}</option>
+          </select>
+        </div>
+        {unit === 'load' ? (
+          <div className="space-y-1">
+            <Label htmlFor="kg_per_load">{t('kg per load')}</Label>
+            <Input id="kg_per_load" name="kg_per_load" inputMode="decimal" autoComplete="off" placeholder="2000" className="h-11" />
+            <FieldError errors={fe.kg_per_load} />
+          </div>
+        ) : (
+          <input type="hidden" name="kg_per_load" value="" />
+        )}
+      </div>
+      {state && !state.ok && <p className="text-sm text-destructive">{t(state.error)}</p>}
+      {state?.ok && <p className="text-sm text-green-700">{t('Fertilizer added.')}</p>}
       <Button type="submit" disabled={pending} className="h-12 w-full">
-        {pending ? 'Saving...' : 'Add fertilizer'}
+        {pending ? t('Saving...') : t('Add fertilizer')}
       </Button>
     </form>
   )
