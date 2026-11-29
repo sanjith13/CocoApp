@@ -1,0 +1,17 @@
+{
+  "index_name": "9ef84268-d588-465a-a308-a864a43d0070",
+  "title": "Current Daily Price of Various Commodities from Various Markets (Mandi)",
+  "total": 7,
+  "count": 7,
+  "limit": 10,
+  "offset": 0,
+  "records": [
+    { "state": "Tamil Nadu", "district": "Coimbatore", "market": "Pollachi", "commodity": "Coconut", "variety": "Other", "grade": "FAQ", "arrival_date": "28/11/2026", "min_price": "2500", "max_price": "3100", "modal_price": "2800" },
+    { "State": "Tamil Nadu", "District": "Erode", "Market": "Erode", "Commodity": "Coconut", "Variety": "Other", "Grade": "FAQ", "Arrival_Date": "28/11/2026", "Min_x0020_Price": "2400.50", "Max_x0020_Price": "3000", "Modal_x0020_Price": "2750.25" },
+    { "state": "Tamil Nadu", "district": "Tiruppur", "market": "Dharapuram", "commodity": "Coconut", "variety": "", "grade": "", "arrival_date": "27/11/2026", "min_price": "2600", "max_price": "3200", "modal_price": "2900" },
+    { "state": "Tamil Nadu", "district": "Salem", "market": "Attur", "commodity": "Coconut", "variety": "Other", "grade": "FAQ", "arrival_date": "28/11/2026", "min_price": "NA", "max_price": "3000", "modal_price": "2800" },
+    { "state": "Tamil Nadu", "district": "Theni", "market": "Bodi", "commodity": "Coconut", "variety": "Other", "grade": "FAQ", "arrival_date": "31/02/2026", "min_price": "2500", "max_price": "3000", "modal_price": "2800" },
+    { "state": "Tamil Nadu", "district": "Madurai", "market": "", "commodity": "Coconut", "variety": "Other", "grade": "FAQ", "arrival_date": "28/11/2026", "min_price": "2500", "max_price": "3000", "modal_price": "2800" },
+    { "state": "Tamil Nadu", "district": "Thanjavur", "market": "Pattukottai", "commodity": "Coconut", "variety": "Other", "grade": "FAQ", "arrival_date": "not-a-date", "min_price": "2500", "max_price": "3000", "modal_price": "2800" }
+  ]
+}
