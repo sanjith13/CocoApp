@@ -2,7 +2,7 @@ import path from 'node:path'
 import { Document, Page, Text, View, StyleSheet, Font, renderToBuffer } from '@react-pdf/renderer'
 import type { Sheet, Cell } from './sheets'
 
-const TAMIL = /[஀-௿]/
+const TAMIL = /[\u0B80-\u0BFF\u200C\u200D\u20B9]/
 const MAX_ROWS = 200
 const WIDE_COLS = 7
 
@@ -31,7 +31,10 @@ const fmt = (v: Cell | undefined, type: string): string => {
   return String(v)
 }
 
-const isTamilChar = (ch: string) => /[஀-௿‌‍]/.test(ch)
+const isTamilChar = (ch: string) => TAMIL.test(ch)
+
+/** Helvetica has no subscript digits (U+2080-2089); use normal digits. */
+export const plainDigits = (t: string): string => t.replace(/[\u2080-\u2089]/g, (c) => String(c.charCodeAt(0) - 0x2080))
 
 /** Split text into Tamil / non-Tamil runs; whitespace joins the preceding run (or the next, if leading). */
 export function splitScriptRuns(text: string): { text: string; tamil: boolean }[] {
@@ -106,10 +109,11 @@ export async function yearReportPdf(
 ): Promise<Buffer> {
   const summary = sheets.find((x) => x.name === 'Summary')
   const readMe = sheets.find((x) => x.name === 'Read me')
+  const wide = (x: Sheet) => (x.columns.length >= WIDE_COLS ? 'landscape' : 'portrait')
   const rest = sheets.filter((x) => x !== summary && x !== readMe)
   const doc = (
     <Document title={`CocoApp ${meta.year}`}>
-      <Page size="A4" orientation="portrait" style={s.page}>
+      <Page size="A4" orientation={summary ? wide(summary) : 'portrait'} style={s.page}>
         <Text style={s.title}>CocoApp</Text>
         <Text style={s.sub}>
           {runs(meta.farmLabel)}
@@ -119,7 +123,7 @@ export async function yearReportPdf(
         {readMe && <ReadMe sheet={readMe} />}
       </Page>
       {rest.map((x) => (
-        <Page key={x.name} size="A4" orientation={x.columns.length >= WIDE_COLS ? 'landscape' : 'portrait'} style={s.page}>
+        <Page key={x.name} size="A4" orientation={wide(x)} style={s.page}>
           <SheetTable sheet={x} />
         </Page>
       ))}

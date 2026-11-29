@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { yearReportPdf, splitScriptRuns, capRows } from '@/lib/export/pdf'
+import { yearReportPdf, splitScriptRuns, capRows, plainDigits } from '@/lib/export/pdf'
 import type { Sheet } from '@/lib/export/sheets'
 
 const sheets: Sheet[] = [
@@ -38,5 +38,16 @@ describe('capRows', () => {
     expect(r.more).toBe(50)
     expect(`… ${r.more} more rows — see the Excel file`).toBe('… 50 more rows — see the Excel file')
     expect(capRows([1, 2], 200)).toEqual({ rows: [1, 2], more: 0 })
+  })
+})
+
+describe('rupee and subscripts', () => {
+  it('puts the rupee sign in a Tamil-font run', () => {
+    const r = splitScriptRuns('Gross (₹)')
+    expect(r.find((x) => x.text.includes('₹'))?.tamil).toBe(true)
+    expect(r.map((x) => x.text).join('')).toBe('Gross (₹)')
+  })
+  it('replaces subscript digits', () => {
+    expect(plainDigits('N, P₂O₅ and K₂O ₀₉')).toBe('N, P2O5 and K2O 09')
   })
 })
