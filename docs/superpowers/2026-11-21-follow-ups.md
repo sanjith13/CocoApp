@@ -65,3 +65,13 @@ Deferred minors from SDD reviews:
 - Chart series labels (High/Average/Low/Modal) and "N sales in YEAR" not translated; label high/low as "year high/low".
 - Missing-month seasonal test weak; past-year sell data union typing; unused i18n key "latest rate vs year average".
 - Test harness blanket grants mask table-grant behaviour (verified live: authenticated cannot insert mandi_prices; anon cannot execute market_kpis).
+
+## Phase 2 piece 5 — downloads (2026-11-29)
+
+Live: no migration. New deps exceljs, @react-pdf/renderer, @fontsource/noto-sans-tamil. After deploy, download one PDF with a Tamil name to confirm the font ships and ₹ renders.
+Deferred minors from SDD reviews:
+- Tamil shaping (vowel-sign reordering/conjuncts) in react-pdf not visually verified; no test for combining marks / ZWJ.
+- selling_rate_avg "All farms" includes inactive farms (same as dashboard); harvests export "all" includes inactive farms (matches the harvests page).
+- Harvests list unfiltered by default while downloads default to the current year (links are labelled with the year).
+- Dashboard year picker appears in both the Year report card and the Money/Market/Fertilizer tabs.
+- N+1 tree_count_on per farm for the prompt; CopyPrompt and xlsx numFmt untested; lenient `unsold` parsing; istStamp hourCycle.
