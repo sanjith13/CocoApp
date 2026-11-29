@@ -2,7 +2,7 @@ import path from 'node:path'
 import { Document, Page, Text, View, StyleSheet, Font, renderToBuffer } from '@react-pdf/renderer'
 import type { Sheet, Cell } from './sheets'
 
-const TAMIL = /[஀-௿]/
+const TAMIL = /[0B80-0BFF]/
 const MAX_ROWS = 200
 const WIDE_COLS = 7
 
@@ -31,15 +31,46 @@ const fmt = (v: Cell | undefined, type: string): string => {
   return String(v)
 }
 
-const tamilStyle = (v: string) => (TAMIL.test(v) ? { fontFamily: 'NotoSansTamil' } : {})
+const isTamilChar = (ch: string) => /[0B80-0BFF200C200D]/.test(ch)
+
+/** Split text into Tamil / non-Tamil runs; whitespace joins the preceding run (or the next, if leading). */
+export function splitScriptRuns(text: string): { text: string; tamil: boolean }[] {
+  const runs: { text: string; tamil: boolean }[] = []
+  let pendingSpace = ''
+  for (const ch of text) {
+    if (/\s/.test(ch)) {
+      if (runs.length) runs[runs.length - 1].text += ch
+      else pendingSpace += ch
+      continue
+    }
+    const tamil = isTamilChar(ch)
+    const last = runs[runs.length - 1]
+    if (last && last.tamil === tamil) last.text += ch
+    else runs.push({ text: pendingSpace + ch, tamil })
+    pendingSpace = ''
+  }
+  if (pendingSpace) runs.push({ text: pendingSpace, tamil: false })
+  return runs
+}
+
+export function capRows<T>(rows: T[], max: number): { rows: T[]; more: number } {
+  return { rows: rows.slice(0, max), more: Math.max(0, rows.length - max) }
+}
+
+/** Children for a <Text>: plain string unless it has Tamil, then nested runs with the right font each. */
+function runs(v: string) {
+  if (!TAMIL.test(v)) return v
+  return splitScriptRuns(v).map((r, i) => (
+    <Text key={i} style={{ fontFamily: r.tamil ? 'NotoSansTamil' : 'Helvetica' }}>{r.text}</Text>
+  ))
+}
 
 function Txt({ v, right }: { v: string; right?: boolean }) {
-  return <Text style={[s.cell, right ? s.num : {}, tamilStyle(v)]}>{v}</Text>
+  return <Text style={[s.cell, right ? s.num : {}]}>{runs(v)}</Text>
 }
 
 function SheetTable({ sheet }: { sheet: Sheet }) {
-  const rows = sheet.rows.slice(0, MAX_ROWS)
-  const more = sheet.rows.length - rows.length
+  const { rows, more } = capRows(sheet.rows, MAX_ROWS)
   return (
     <View>
       <Text style={s.h2}>{sheet.name}</Text>
@@ -63,7 +94,7 @@ function ReadMe({ sheet }: { sheet: Sheet }) {
       <Text style={s.h2}>{sheet.name}</Text>
       {sheet.rows.map((r, i) => {
         const t = sheet.columns.map((c) => fmt(r[c.key], c.type)).filter(Boolean).join(': ')
-        return <Text key={i} style={[s.p, tamilStyle(t)]}>{t}</Text>
+        return <Text key={i} style={s.p}>{runs(t)}</Text>
       })}
     </View>
   )
@@ -80,8 +111,9 @@ export async function yearReportPdf(
     <Document title={`CocoApp ${meta.year}`}>
       <Page size="A4" orientation="portrait" style={s.page}>
         <Text style={s.title}>CocoApp</Text>
-        <Text style={[s.sub, tamilStyle(meta.farmLabel)]}>
-          {meta.farmLabel} — {meta.year} — generated {meta.generatedAt}
+        <Text style={s.sub}>
+          {runs(meta.farmLabel)}
+          {` — ${meta.year} — generated ${meta.generatedAt}`}
         </Text>
         {summary && <SheetTable sheet={summary} />}
         {readMe && <ReadMe sheet={readMe} />}

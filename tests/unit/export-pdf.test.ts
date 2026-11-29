@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { yearReportPdf } from '@/lib/export/pdf'
+import { yearReportPdf, splitScriptRuns, capRows } from '@/lib/export/pdf'
 import type { Sheet } from '@/lib/export/sheets'
 
 const sheets: Sheet[] = [
@@ -15,5 +15,28 @@ describe('yearReportPdf', () => {
     expect(Buffer.isBuffer(buf)).toBe(true)
     expect(buf.subarray(0, 4).toString()).toBe('%PDF')
     expect(buf.length).toBeGreaterThan(2000)
+  })
+})
+
+describe('splitScriptRuns', () => {
+  it('splits mixed text', () => {
+    expect(splitScriptRuns('முருகன் Traders')).toEqual([{ text: 'முருகன் ', tamil: true }, { text: 'Traders', tamil: false }])
+    expect(splitScriptRuns('Murugan முருகன் 2')).toEqual([
+      { text: 'Murugan ', tamil: false }, { text: 'முருகன் ', tamil: true }, { text: '2', tamil: false },
+    ])
+  })
+  it('handles pure scripts', () => {
+    expect(splitScriptRuns('Raja, 2026 — x')).toEqual([{ text: 'Raja, 2026 — x', tamil: false }])
+    expect(splitScriptRuns('அம்மா தோட்டம்')).toEqual([{ text: 'அம்மா தோட்டம்', tamil: true }])
+  })
+})
+
+describe('capRows', () => {
+  it('caps at max and reports the rest', () => {
+    const r = capRows(Array.from({ length: 250 }, (_, i) => i), 200)
+    expect(r.rows).toHaveLength(200)
+    expect(r.more).toBe(50)
+    expect(`… ${r.more} more rows — see the Excel file`).toBe('… 50 more rows — see the Excel file')
+    expect(capRows([1, 2], 200)).toEqual({ rows: [1, 2], more: 0 })
   })
 })

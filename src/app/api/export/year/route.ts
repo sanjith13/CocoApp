@@ -30,8 +30,13 @@ export async function GET(request: Request) {
   const sheets = buildYearSheets(d)
   const name = farm === 'all' ? 'all' : slug(d.farms[0]?.name)
   if (format === 'pdf') {
-    const pdf = await yearReportPdf(sheets, { farmLabel: d.meta.farmLabel, year, generatedAt: d.meta.generatedAt })
-    return download(new Uint8Array(pdf), 'application/pdf', `cocoapp-${name}-${year}.pdf`)
+    try {
+      const pdf = await yearReportPdf(sheets, { farmLabel: d.meta.farmLabel, year, generatedAt: d.meta.generatedAt })
+      return download(new Uint8Array(pdf), 'application/pdf', `cocoapp-${name}-${year}.pdf`)
+    } catch (e) {
+      console.error('year pdf render failed', e instanceof Error ? e.message : 'unknown')
+      return text(500, 'Could not build PDF')
+    }
   }
   const buf = await sheetsToXlsx(sheets)
   return download(new Uint8Array(buf), XLSX_TYPE, `cocoapp-${name}-${year}.xlsx`)
