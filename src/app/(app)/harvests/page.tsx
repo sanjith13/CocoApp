@@ -82,12 +82,17 @@ async function Filtered({ searchParams }: { searchParams: Promise<SP> }) {
   const farm = rawFarm && UUID.test(rawFarm) && (farms ?? []).some((f) => f.id === rawFarm) ? rawFarm : null
   // The list is only narrowed when the user explicitly picked a year or farm.
   const filterYear = first(sp.year) ? year : null
+  const toggle = new URLSearchParams()
+  if (first(sp.year)) toggle.set('year', String(year))
+  if (farm) toggle.set('farm', farm)
+  if (!on) toggle.set('unsold', '1')
+  const toggleHref = toggle.size ? `/harvests?${toggle}` : '/harvests'
   const years = Array.from({ length: 6 }, (_, i) => currentYear - i)
   if (!years.includes(year)) years.push(year)
   return (
     <>
       <HarvestDownloads year={year} years={years} farm={farm} farms={farms ?? []} unsold={on} />
-      <Link href={on ? '/harvests' : '/harvests?unsold=1'} className="inline-block text-sm underline">
+      <Link href={toggleHref} className="inline-block text-sm underline">
         {on ? <T>Show all</T> : <T>Unsold only</T>}
       </Link>
       <HarvestList unsold={on} year={filterYear} farm={farm} />

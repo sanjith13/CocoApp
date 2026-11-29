@@ -35,7 +35,7 @@ export function HarvestDownloads({ year, years, farm, farms, unsold }: Props) {
         <button type="submit" className="h-9 rounded-md border px-3 text-sm"><T>Apply</T></button>
       </form>
       <p className="text-sm">
-        <T>Download:</T>{' '}
+        <T>Download</T> {year}:{' '}
         <a href={harvestsExportUrl({ year, farm, unsold, format: 'csv' })} download className="underline">CSV</a>
         {' · '}
         <a href={harvestsExportUrl({ year, farm, unsold, format: 'xlsx' })} download className="underline">Excel</a>

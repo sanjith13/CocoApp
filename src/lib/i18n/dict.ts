@@ -216,6 +216,7 @@ const ta: Record<string, string> = {
   // downloads
   'Year report': 'ஆண்டு அறிக்கை',
   'Download:': 'பதிவிறக்கம்:',
+  Download: 'பதிவிறக்கம்',
   'Copy Gemini prompt': 'Gemini வழிகாட்டுதலை நகலெடு',
   Copied: 'நகலெடுக்கப்பட்டது',
   'Copy not available. Select and copy the text below.': 'நகலெடுக்க இயலவில்லை. கீழுள்ள உரையைத் தேர்ந்து நகலெடுக்கவும்.',
