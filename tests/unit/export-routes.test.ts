@@ -39,8 +39,13 @@ describe('year route', () => {
     for (const q of ['year=1900&farm=all&format=xlsx', 'year=2026&farm=nope&format=xlsx', 'year=2026&farm=all&format=doc', 'year=abc&farm=all&format=xlsx'])
       expect((await yearGET(req(`/api/export/year?${q}`))).status).toBe(400)
   })
-  it('400 for pdf until implemented', async () => {
-    expect((await yearGET(req('/api/export/year?year=2026&farm=all&format=pdf'))).status).toBe(400)
+  it('returns a pdf with filename', async () => {
+    loadYearData.mockResolvedValue(yearData([{ id: FARM, name: 'Amma Thottam', acreage: '2.5', trees: 40, active: true }]))
+    const res = await yearGET(req(`/api/export/year?year=2026&farm=${FARM}&format=pdf`))
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type')).toBe('application/pdf')
+    expect(res.headers.get('content-disposition')).toBe('attachment; filename="cocoapp-amma-thottam-2026.pdf"')
+    expect(Buffer.from(await res.arrayBuffer()).subarray(0, 4).toString()).toBe('%PDF')
   })
   it('404 for a farm the user cannot see', async () => {
     loadYearData.mockResolvedValue(yearData([]))

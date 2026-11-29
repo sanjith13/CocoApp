@@ -3,6 +3,7 @@ import { createServerClient } from '@/lib/supabase/server'
 import { loadYearData } from '@/lib/export/load'
 import { buildYearSheets } from '@/lib/export/sheets'
 import { sheetsToXlsx } from '@/lib/export/xlsx'
+import { yearReportPdf } from '@/lib/export/pdf'
 import { download, slug, text, XLSX_TYPE } from '@/lib/export/http'
 
 export const maxDuration = 60
@@ -22,12 +23,16 @@ export async function GET(request: Request) {
   const parsed = Query.safeParse({ year: sp.get('year'), farm: sp.get('farm') ?? 'all', format: sp.get('format') ?? 'xlsx' })
   if (!parsed.success) return text(400, 'Bad request')
   const { year, farm, format } = parsed.data
-  if (format === 'pdf') return text(400, 'PDF coming soon')
 
   const d = await loadYearData(supabase, { year, farm })
   if (farm !== 'all' && d.farms.length === 0) return text(404, 'Farm not found')
 
-  const buf = await sheetsToXlsx(buildYearSheets(d))
+  const sheets = buildYearSheets(d)
   const name = farm === 'all' ? 'all' : slug(d.farms[0]?.name)
+  if (format === 'pdf') {
+    const pdf = await yearReportPdf(sheets, { farmLabel: d.meta.farmLabel, year, generatedAt: d.meta.generatedAt })
+    return download(new Uint8Array(pdf), 'application/pdf', `cocoapp-${name}-${year}.pdf`)
+  }
+  const buf = await sheetsToXlsx(sheets)
   return download(new Uint8Array(buf), XLSX_TYPE, `cocoapp-${name}-${year}.xlsx`)
 }
