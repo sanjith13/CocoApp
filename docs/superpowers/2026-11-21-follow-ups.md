@@ -43,3 +43,14 @@ Deferred minors from SDD reviews:
 - /expenses "Profit this year" counts all farms; Money tab "All" counts active farms only (by design) — totals differ once a farm with expenses is deactivated.
 - Save enabled with 0 farms ticked (server rejects cleanly); no tests for inactive-farm save / nonexistent farm uuid / p_notes passthrough.
 - Money tab: years with only inactive-farm data show as pills; pie colours repeat after 5 slices; chart legend labels English-only; parseYear boundary tests.
+
+## Phase 2 piece 3 — organic fertilizer, costing, NPK targets (2026-11-29)
+
+Live: migration 0014 applied 2026-11-29; backups `_bak_0014_fertilizer_applications` (empty), `_bak_0014_fertilizer_master` — drop with the others.
+Deferred minors from SDD reviews:
+- Seed Tamil names kept as written in the Phase 2 doc (குப்பை மண், புளுக்கை, எரவு); admin can edit name_ta — native-speaker check pending.
+- loads × price can exceed cost numeric(12,2) → raw error (needs a product cap).
+- Service-role farm delete leaves a fertilizer expense (auth.uid() fallback null).
+- npk_progress has no pct columns (UI computes); extract(year) filters not indexable.
+- 99.6% shows "100%" with amber bar; cost summary "kg N+P+K" includes uncosted rows; duplicated year/pill logic; no empty state with no farms.
+- ids not uuid-validated; untranslated validation messages, "Manage fertilizers", FarmForm "Saved."/"Soil type".
