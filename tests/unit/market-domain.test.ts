@@ -1,4 +1,4 @@
-import { monthRangeLabel, pctVs, seasonalHint, unsoldSummary } from '@/lib/domain/market'
+import { distinctMonthCount, monthRangeLabel, pctVs, sellRateTypes, seasonalHint, unsoldSummary } from '@/lib/domain/market'
 
 const flat = (v = 100) => Array.from({ length: 12 }, (_, i) => ({ cal_month: i + 1, avg_rate: v, months: 1 }))
 
@@ -83,5 +83,20 @@ describe('unsoldSummary', () => {
     )
     expect(s.valueNow).toBeNull()
     expect(s.valueAtYearAvg).toBeNull()
+  })
+})
+
+describe('distinctMonthCount / sellRateTypes', () => {
+  it('counts distinct year-months', () => {
+    expect(distinctMonthCount([{ month: '2026-01-01' }, { month: '2026-01-01' }, { month: '2026-02-01' }, { month: null }])).toBe(2)
+    expect(distinctMonthCount([])).toBe(0)
+  })
+  it('picks types for unsold lots, else both with data', () => {
+    const avail = new Set(['whole_nut_per_nut', 'dehusked_per_ton', 'copra_per_kg'])
+    expect(sellRateTypes([{ method: 'mudi' }], avail)).toEqual(['whole_nut_per_nut'])
+    expect(sellRateTypes([{ method: 'ton' }, { method: 'mudi' }], avail)).toEqual(['whole_nut_per_nut', 'dehusked_per_ton'])
+    expect(sellRateTypes([], avail)).toEqual(['whole_nut_per_nut', 'dehusked_per_ton'])
+    expect(sellRateTypes([], new Set(['copra_per_kg']))).toEqual([])
+    expect(sellRateTypes([{ method: 'ton' }], new Set(['whole_nut_per_nut']))).toEqual([])
   })
 })

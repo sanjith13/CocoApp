@@ -70,3 +70,19 @@ export function unsoldSummary(
   }
   return { lots: rows.length, nuts, tons, valueNow, valueAtYearAvg }
 }
+
+/** Number of distinct year-months in rows like { month: '2026-03-01' } (null-safe). */
+export function distinctMonthCount(rows: { month: string | null }[]): number {
+  return new Set(rows.map((r) => (r.month ? String(r.month).slice(0, 7) : null)).filter(Boolean)).size
+}
+
+export type SellRateType = 'whole_nut_per_nut' | 'dehusked_per_ton'
+
+/** Rate types the sell-or-hold card shows: those matching unsold lots, else whole nut + dehusked where data exists. */
+export function sellRateTypes(unsold: { method: 'mudi' | 'ton' }[], available: ReadonlySet<string>): SellRateType[] {
+  const all: SellRateType[] = ['whole_nut_per_nut', 'dehusked_per_ton']
+  const wanted: SellRateType[] = unsold.length
+    ? all.filter((t) => unsold.some((u) => u.method === (t === 'whole_nut_per_nut' ? 'mudi' : 'ton')))
+    : all
+  return wanted.filter((t) => available.has(t))
+}

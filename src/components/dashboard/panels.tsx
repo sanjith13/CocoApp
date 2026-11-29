@@ -14,6 +14,9 @@ import { avgBy, dayLabel, monthLabel, monthName, monthsAgoFirst, num, seasonalRe
 import { todayIST } from '@/lib/domain/dates'
 import { fetchAll } from '@/lib/supabase/paged'
 import { RATE_LABELS, type RateType } from '@/lib/validation/market'
+import { KpiCard } from '@/components/kpi/KpiCard'
+import { SellOrHoldSummary } from '@/components/market/SellOrHold'
+import { loadSellOrHold } from '@/lib/market/sellOrHold'
 
 export type PanelProps = { farm: string | null }
 
@@ -362,12 +365,18 @@ export async function FertilizerPanel({ farm, year, currentYear, hrefFor }: Fert
 
 // -------------------------------------------------------------------- Market
 
-export async function MarketPanel({ farm }: PanelProps) {
+export async function MarketPanel({
+  farm,
+  year,
+  currentYear,
+  hrefFor,
+}: PanelProps & { year: number; currentYear: number; hrefFor: (year: number) => string }) {
   const supabase = await createServerClient()
   const today = todayIST()
   const since = yearsAgo(today, 1)
   const monthSince = monthsAgoFirst(today, 36)
-  const [weekly, revenue, sales] = await Promise.all([
+  const isCurrent = year === currentYear
+  const [weekly, revenue, sales, sellRate, sell] = await Promise.all([
     fetchAll((a, b) =>
       supabase
         .from('market_weekly')
@@ -392,9 +401,15 @@ export async function MarketPanel({ farm }: PanelProps) {
         .order('method')
         .range(a, b),
     ),
+    supabase.rpc('selling_rate_avg', { p_year: year }),
+    isCurrent ? loadSellOrHold(supabase, year, farm) : Promise.resolve(null),
   ])
-  const err = weekly.error ?? revenue.error ?? sales.error
+  const err = weekly.error ?? revenue.error ?? sales.error ?? sellRate.error
   if (err) return <PanelError message={err.message} />
+  if (sell?.error) return <PanelError message={sell.error} />
+  const sr = (Array.isArray(sellRate.data) ? sellRate.data[0] : sellRate.data) ?? null
+  const money = (n: number | null) => (n === null ? '—' : `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`)
+  const years = [...new Set([currentYear, year, currentYear - 1, currentYear - 2])].sort((a, b) => b - a)
 
   const types = (Object.keys(RATE_LABELS) as RateType[]).filter((t) =>
     (weekly.data ?? []).some((r: { rate_type: string }) => r.rate_type === t),
@@ -409,6 +424,37 @@ export async function MarketPanel({ farm }: PanelProps) {
   )
   return (
     <div className="space-y-4">
+      <nav aria-label="Year" className="-mx-4 flex gap-2 overflow-x-auto px-4">
+        {years.map((y) => (
+          <Link
+            key={y}
+            href={hrefFor(y)}
+            className={`shrink-0 rounded-full border px-3 py-1.5 text-sm ${y === year ? 'bg-primary text-primary-foreground' : 'bg-background'}`}
+          >
+            {y}
+          </Link>
+        ))}
+      </nav>
+      <div className="grid grid-cols-2 gap-3">
+        <KpiCard
+          label="Your avg selling rate (per nut)"
+          value={money(num(sr?.avg_per_nut))}
+          sub={`${sr?.sales_per_nut ?? 0} sales in ${year}`}
+        />
+        <KpiCard
+          label="Your avg selling rate (per ton)"
+          value={money(num(sr?.avg_per_ton))}
+          sub={`${sr?.sales_per_ton ?? 0} sales in ${year}`}
+        />
+      </div>
+      {sell?.data && (
+        <p className="rounded-lg border p-3 text-sm">
+          <SellOrHoldSummary data={sell.data} />{' '}
+          <Link href="/market" className="underline">
+            <T>Details</T>
+          </Link>
+        </p>
+      )}
       {types.length === 0 ? (
         <Section title="Price trend">
           <ChartEmpty message="No market rates yet. Add some on the Market page." />
