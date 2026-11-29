@@ -213,6 +213,15 @@ const ta: Record<string, string> = {
   'per kg nutrient': 'கிலோ ஊட்டச்சத்துக்கு',
   'loads': 'லோடுகள்',
   'No applications in this year.': 'இந்த ஆண்டில் பயன்பாடுகள் இல்லை.',
+  // downloads
+  'Year report': 'ஆண்டு அறிக்கை',
+  'Download:': 'பதிவிறக்கம்:',
+  'Copy Gemini prompt': 'Gemini வழிகாட்டுதலை நகலெடு',
+  Copied: 'நகலெடுக்கப்பட்டது',
+  'Copy not available. Select and copy the text below.': 'நகலெடுக்க இயலவில்லை. கீழுள்ள உரையைத் தேர்ந்து நகலெடுக்கவும்.',
+  'Attach the Excel file to Gemini and paste the prompt for a yearly analysis.': 'ஆண்டு பகுப்பாய்வுக்கு Excel கோப்பை Gemini-யில் இணைத்து, வழிகாட்டுதலை ஒட்டவும்.',
+  Year: 'ஆண்டு',
+  Apply: 'பயன்படுத்து',
   // market analytics
   'Sell or hold': 'விற்கவா வைக்கவா',
   'No unsold lots.': 'விற்காத லோடுகள் இல்லை.',
