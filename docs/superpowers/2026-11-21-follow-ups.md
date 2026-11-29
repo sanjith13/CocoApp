@@ -54,3 +54,14 @@ Deferred minors from SDD reviews:
 - npk_progress has no pct columns (UI computes); extract(year) filters not indexable.
 - 99.6% shows "100%" with amber bar; cost summary "kg N+P+K" includes uncosted rows; duplicated year/pill logic; no empty state with no farms.
 - ids not uuid-validated; untranslated validation messages, "Manage fertilizers", FarmForm "Saved."/"Soil type".
+
+## Phase 2 piece 4 — market analytics & Agmarknet (2026-11-29)
+
+Live: migration 0015 applied 2026-11-29 (additive). Cron `/api/cron/agmarknet` daily ~18:00 IST; needs `AGMARKNET_API_KEY` in Vercel. After the first run, confirm stored rows are Tamil Nadu only and note which markets appear.
+Deferred minors from SDD reviews:
+- A failed page drops that commodity's rows for the day; no truncation flag at the 2,000-row cap; worst-case runtime can exceed 300 s if the API hangs.
+- A row with one bad price is dropped entirely (other prices lost).
+- Partial `valueAtYearAvg` when only some lots have a year average; "No market rates yet" shown when unsold lots' rate type has no data even if others exist.
+- Chart series labels (High/Average/Low/Modal) and "N sales in YEAR" not translated; label high/low as "year high/low".
+- Missing-month seasonal test weak; past-year sell data union typing; unused i18n key "latest rate vs year average".
+- Test harness blanket grants mask table-grant behaviour (verified live: authenticated cannot insert mandi_prices; anon cannot execute market_kpis).
