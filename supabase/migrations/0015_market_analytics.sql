@@ -47,11 +47,11 @@ grant select on mandi_prices to authenticated;
 grant all on mandi_prices to service_role;
 
 create view mandi_latest with (security_invoker = true) as
-select distinct on (state, district, market, commodity, variety)
+select distinct on (state, district, market, commodity, variety, grade)
   state, district, market, commodity, variety, grade,
   arrival_date, min_price, max_price, modal_price, fetched_at
 from mandi_prices
-order by state, district, market, commodity, variety, arrival_date desc, fetched_at desc;
+order by state, district, market, commodity, variety, grade, arrival_date desc, fetched_at desc;
 grant select on mandi_latest to authenticated;
 grant all on mandi_latest to service_role;
 
@@ -74,9 +74,9 @@ as $$
        where r.user_id = (select auth.uid()) and r.rate_type = t.rate_type),
     avg(m.rate) filter (where m.date between p_today - 6 and p_today),
     avg(m.rate) filter (where m.date between p_today - 29 and p_today),
-    avg(m.rate) filter (where extract(year from m.date) = p_year),
-    max(m.rate) filter (where extract(year from m.date) = p_year),
-    min(m.rate) filter (where extract(year from m.date) = p_year)
+    avg(m.rate) filter (where m.date >= make_date(p_year, 1, 1) and m.date < make_date(p_year + 1, 1, 1)),
+    max(m.rate) filter (where m.date >= make_date(p_year, 1, 1) and m.date < make_date(p_year + 1, 1, 1)),
+    min(m.rate) filter (where m.date >= make_date(p_year, 1, 1) and m.date < make_date(p_year + 1, 1, 1))
   from (
     select distinct r.rate_type from market_rates r where r.user_id = (select auth.uid())
   ) t
@@ -86,7 +86,7 @@ as $$
 $$;
 
 -- 5. Plain mean of the caller's sale rates in a year, per nut (mudi) and per ton separately
-create function selling_rate_avg(p_year int, p_today date default (now() at time zone 'Asia/Kolkata')::date)
+create function selling_rate_avg(p_year int, p_farm uuid default null)
 returns table (avg_per_nut numeric, sales_per_nut int, avg_per_ton numeric, sales_per_ton int)
 language sql stable
 security invoker
@@ -101,8 +101,11 @@ as $$
   join harvests h on h.id = s.harvest_id
   join farms f on f.id = h.farm_id
   where f.user_id = (select auth.uid())
-    and extract(year from s.sale_date) = p_year
+    and (p_farm is null or h.farm_id = p_farm)
+    and s.sale_date >= make_date(p_year, 1, 1) and s.sale_date < make_date(p_year + 1, 1, 1)
 $$;
 
 grant select on market_rate_monthly_range, market_rate_seasonal to authenticated, service_role;
-grant execute on function market_kpis(int, date), selling_rate_avg(int, date) to authenticated, service_role;
+grant execute on function market_kpis(int, date), selling_rate_avg(int, uuid) to authenticated, service_role;
+revoke execute on function market_kpis(int, date), selling_rate_avg(int, uuid) from public, anon;
+revoke all on market_rate_monthly_range, market_rate_seasonal, mandi_latest from anon;

@@ -69,7 +69,7 @@ export async function loadSellOrHold(
   year: number,
   farm: string | null,
 ): Promise<{ data?: SellData; error?: string }> {
-  const [k, unsoldQ, farmsQ, ratesQ, seasonalQ, monthsQ] = await Promise.all([
+  const [k, unsoldQ, farmsQ, seasonalQ, monthsQ] = await Promise.all([
     loadKpis(supabase, year),
     fetchAll((a, b) => {
       let q: any = supabase
@@ -80,13 +80,12 @@ export async function loadSellOrHold(
       return q.order('harvest_date').order('id').range(a, b)
     }),
     supabase.from('farms').select('id, name'),
-    fetchAll((a, b) => supabase.from('market_rates').select('rate_type, rate').order('id').range(a, b)),
     supabase.from('market_rate_seasonal').select('rate_type, cal_month, avg_rate, months'),
     fetchAll((a, b) =>
-      supabase.from('market_rate_monthly_range').select('rate_type, month').order('rate_type').order('month').range(a, b),
+      supabase.from('market_rate_monthly_range').select('rate_type, month, avg_rate').order('rate_type').order('month').range(a, b),
     ),
   ])
-  const err = k.error ?? unsoldQ.error?.message ?? farmsQ.error?.message ?? ratesQ.error?.message ?? seasonalQ.error?.message ?? monthsQ.error?.message
+  const err = k.error ?? unsoldQ.error?.message ?? farmsQ.error?.message ?? seasonalQ.error?.message ?? monthsQ.error?.message
   if (err) return { error: err }
 
   const farmName = new Map((farmsQ.data ?? []).map((f) => [f.id as string, f.name as string]))
@@ -108,12 +107,12 @@ export async function loadSellOrHold(
       whole_nut_per_nut: type === 'whole_nut_per_nut' ? kpi.avgYear : null,
       dehusked_per_ton: type === 'dehusked_per_ton' ? kpi.avgYear : null,
     })
-    const rates = ratesQ.data.filter((r) => r.rate_type === type).map((r) => Number(r.rate))
-    const overall = rates.length ? rates.reduce((a, b) => a + b, 0) / rates.length : 0
+    const monthly = monthsQ.data.filter((r) => r.rate_type === type)
+    const overall = monthly.length ? monthly.reduce((a, r) => a + Number(r.avg_rate), 0) / monthly.length : 0
     const seasonal = (seasonalQ.data ?? [])
       .filter((r) => r.rate_type === type)
       .map((r) => ({ cal_month: Number(r.cal_month), avg_rate: Number(r.avg_rate), months: Number(r.months) }))
-    const hint = seasonalHint(seasonal, overall, distinctMonthCount(monthsQ.data.filter((r) => r.rate_type === type)))
+    const hint = seasonalHint(seasonal, overall, distinctMonthCount(monthly))
     return {
       type,
       kpi,

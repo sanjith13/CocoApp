@@ -62,6 +62,25 @@ describe('fetchMandiPrices', () => {
     expect(err).toBeInstanceOf(Error)
     expect(err.message).not.toContain(KEY)
   })
+  it('drops non-Tamil Nadu rows case-insensitively and counts them invalid', () => {
+    const mk = (state: string) => ({ ...page(1).records[0], state })
+    const r = parseRecords({ records: [mk(' tamil nadu '), mk('Kerala'), mk('TAMIL NADU')] })
+    expect(r.rows).toHaveLength(2)
+    expect(r.skipped).toBe(1)
+  })
+  it('throws on a response without a records array, without echoing the body', async () => {
+    const f = vi.fn(async () => ok({ message: 'SECRET-BODY' }))
+    const err = await fetchMandiPrices({ apiKey: KEY, commodity: 'Coconut', fetchImpl: f as never }).catch((e) => e)
+    expect(err.message).toBe('Agmarknet: unexpected response')
+  })
+  it('fails fast on 4xx except 429', async () => {
+    const f = vi.fn(async () => new Response('no', { status: 403 }))
+    await fetchMandiPrices({ apiKey: KEY, commodity: 'Coconut', fetchImpl: f as never }).catch(() => {})
+    expect(f).toHaveBeenCalledTimes(1)
+    const g = vi.fn(async () => new Response('slow', { status: 429 }))
+    await fetchMandiPrices({ apiKey: KEY, commodity: 'Coconut', fetchImpl: g as never }).catch(() => {})
+    expect(g).toHaveBeenCalledTimes(2)
+  })
   it('HTTP errors are reported without the key', async () => {
     const f = vi.fn(async () => new Response('bad', { status: 403 }))
     const err = await fetchMandiPrices({ apiKey: KEY, commodity: 'Coconut', fetchImpl: f as never }).catch((e) => e)

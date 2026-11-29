@@ -111,12 +111,25 @@ describe('selling_rate_avg', () => {
     await sale(u, f, '2026-03-01', 'ton', '2026-03-05', 30000)
     await sale(u, f, '2025-03-01', 'mudi', '2025-03-05', 99)
     const r = (
-      await t.asUser(u, (tx) => tx.query<Row>(`select * from selling_rate_avg($1, $2::date)`, [2026, TODAY]))
+      await t.asUser(u, (tx) => tx.query<Row>(`select * from selling_rate_avg($1)`, [2026]))
     ).rows[0]
     expect(Number(r.avg_per_nut)).toBe(22)
     expect(Number(r.sales_per_nut)).toBe(2)
     expect(Number(r.avg_per_ton)).toBe(30000)
     expect(Number(r.sales_per_ton)).toBe(1)
+  })
+
+  it('filters by farm when given', async () => {
+    const u = await t.createUser()
+    const f1 = await farm(u)
+    const f2 = await farm(u)
+    await sale(u, f1, '2026-01-01', 'mudi', '2026-01-05', 20)
+    await sale(u, f2, '2026-01-01', 'mudi', '2026-01-05', 30)
+    const r = (
+      await t.asUser(u, (tx) => tx.query<Row>(`select * from selling_rate_avg($1, $2::uuid)`, [2026, f2]))
+    ).rows[0]
+    expect(Number(r.avg_per_nut)).toBe(30)
+    expect(Number(r.sales_per_nut)).toBe(1)
   })
 
   it('returns nulls and zero counts with no sales, and hides other users', async () => {

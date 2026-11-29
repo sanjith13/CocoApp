@@ -106,20 +106,15 @@ export function SellOrHold({ data }: { data: SellData }) {
 /** One-line summary for the dashboard. */
 export function SellOrHoldSummary({ data }: { data: SellData }) {
   if (data.unsoldLots === 0) return <T>No unsold lots.</T>
-  const l = data.lines.find((x) => x.value_now !== null) ?? data.lines[0]
+  const withValue = data.lines.filter((x) => x.value_now !== null)
+  const total = withValue.length ? withValue.reduce((a, x) => a + (x.value_now ?? 0), 0) : null
   return (
     <>
       <T>Unsold:</T> {data.unsoldLots} <T>lots</T>
-      {l && l.value_now !== null && (
+      {total !== null && (
         <>
           {' · '}
-          <T>Value now</T> {formatINR(l.value_now)}
-        </>
-      )}
-      {l && l.pctYear !== null && (
-        <>
-          {' · '}
-          <T>latest rate vs year average</T> {formatPct(l.pctYear)}
+          <T>Value now</T> {formatINR(total)}
         </>
       )}
     </>

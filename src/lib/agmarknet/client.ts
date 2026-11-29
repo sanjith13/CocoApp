@@ -62,6 +62,10 @@ export function parseRecords(json: unknown): { rows: MandiRow[]; skipped: number
     const state = text(pick(rec, 'state'))
     const market = text(pick(rec, 'market'))
     const commodity = text(pick(rec, 'commodity'))
+    if (state.toLowerCase() !== STATE.toLowerCase()) {
+      skipped++
+      continue
+    }
     const min = price(pick(rec, 'min_price'))
     const max = price(pick(rec, 'max_price'))
     const modal = price(pick(rec, 'modal_price'))
@@ -98,12 +102,20 @@ function scrub(msg: string, apiKey: string): string {
 async function getJson(url: string, apiKey: string, fetchImpl: typeof fetch): Promise<unknown> {
   let lastErr = 'unknown error'
   for (let attempt = 0; attempt < 2; attempt++) {
+    let res: Response
     try {
-      const res = await fetchImpl(url, { signal: AbortSignal.timeout(TIMEOUT_MS) })
-      if (!res.ok) {
-        lastErr = `Agmarknet request failed (${res.status})`
-        continue
-      }
+      res = await fetchImpl(url, { signal: AbortSignal.timeout(TIMEOUT_MS) })
+    } catch (e) {
+      lastErr = `Agmarknet request failed: ${e instanceof Error ? e.name : 'error'}`
+      continue
+    }
+    if (!res.ok) {
+      lastErr = `Agmarknet request failed (${res.status})`
+      // Client errors (except 429) will not fix themselves: fail fast.
+      if (res.status >= 400 && res.status < 500 && res.status !== 429) break
+      continue
+    }
+    try {
       return await res.json()
     } catch (e) {
       lastErr = `Agmarknet request failed: ${e instanceof Error ? e.name : 'error'}`
@@ -127,9 +139,9 @@ export async function fetchMandiPrices(opts: {
       `&${encodeURIComponent('filters[state]')}=${encodeURIComponent(STATE)}` +
       `&${encodeURIComponent('filters[commodity]')}=${encodeURIComponent(opts.commodity)}`
     const body = await getJson(url, opts.apiKey, fetchImpl)
-    const count = Array.isArray((body as { records?: unknown })?.records)
-      ? (body as { records: unknown[] }).records.length
-      : 0
+    const recs = (body as { records?: unknown } | null)?.records
+    if (!Array.isArray(recs)) throw new Error('Agmarknet: unexpected response')
+    const count = recs.length
     const parsed = parseRecords(body)
     rows.push(...parsed.rows)
     skipped += parsed.skipped

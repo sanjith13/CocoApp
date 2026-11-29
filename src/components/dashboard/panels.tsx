@@ -401,7 +401,7 @@ export async function MarketPanel({
         .order('method')
         .range(a, b),
     ),
-    supabase.rpc('selling_rate_avg', { p_year: year }),
+    supabase.rpc('selling_rate_avg', farm ? { p_year: year, p_farm: farm } : { p_year: year }),
     isCurrent ? loadSellOrHold(supabase, year, farm) : Promise.resolve(null),
   ])
   const err = weekly.error ?? revenue.error ?? sales.error ?? sellRate.error
