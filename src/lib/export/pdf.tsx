@@ -2,7 +2,7 @@ import path from 'node:path'
 import { Document, Page, Text, View, StyleSheet, Font, renderToBuffer } from '@react-pdf/renderer'
 import type { Sheet, Cell } from './sheets'
 
-const TAMIL = /[0B80-0BFF]/
+const TAMIL = /[஀-௿]/
 const MAX_ROWS = 200
 const WIDE_COLS = 7
 
@@ -31,7 +31,7 @@ const fmt = (v: Cell | undefined, type: string): string => {
   return String(v)
 }
 
-const isTamilChar = (ch: string) => /[0B80-0BFF200C200D]/.test(ch)
+const isTamilChar = (ch: string) => /[஀-௿‌‍]/.test(ch)
 
 /** Split text into Tamil / non-Tamil runs; whitespace joins the preceding run (or the next, if leading). */
 export function splitScriptRuns(text: string): { text: string; tamil: boolean }[] {
