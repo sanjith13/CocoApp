@@ -116,3 +116,11 @@ describe('harvests route', () => {
     expect(ws.views[0]).toMatchObject({ state: 'frozen', ySplit: 1 })
   })
 })
+
+describe('non-Latin farm name filename', () => {
+  it('uses farm-<id prefix>', async () => {
+    loadYearData.mockResolvedValue(yearData([{ id: FARM, name: 'தோட்டம்', acreage: '2.5', trees: 40, active: true }]))
+    const res = await yearGET(req(`/api/export/year?year=2026&farm=${FARM}&format=xlsx`))
+    expect(res.headers.get('content-disposition')).toBe('attachment; filename="cocoapp-farm-11111111-2026.xlsx"')
+  })
+})

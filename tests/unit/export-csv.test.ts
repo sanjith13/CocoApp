@@ -30,12 +30,16 @@ describe('toCsv', () => {
         { a: '+1', b: 0, c: null },
         { a: '-x', b: 0, c: null },
         { a: '@cmd', b: 0, c: null },
+        { a: '\tx', b: 0, c: null },
+        { a: '\rx', b: 0, c: null },
       ]),
     )
     expect(out).toContain("'=SUM(A1),-5,")
     expect(out).toContain("'+1,")
     expect(out).toContain("'-x,")
     expect(out).toContain("'@cmd,")
+    expect(out).toContain("'\tx,")
+    expect(out).toContain(`"'\rx",`)
   })
 
   it('keeps Tamil and rupee text intact', () => {

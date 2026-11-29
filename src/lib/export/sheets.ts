@@ -106,7 +106,7 @@ export function readMeRows(meta: { farmLabel: string; year: number; generatedAt:
     { item: 'Generated at', detail: `${meta.generatedAt} (IST)` },
     { item: 'Currency', detail: '₹ (Indian rupee). Units are in the column headers.' },
     { item: 'Mudi', detail: 'Counting unit for harvested nuts. Large mudi = 200 billable nuts, Small mudi = 100 billable nuts.' },
-    { item: 'Billable nuts', detail: 'Nuts counted for sale: mudi x nuts per mudi plus loose nuts. Mudi-method harvests only; ton-method harvests use weight (t). The two are never summed.' },
+    { item: 'Billable nuts', detail: 'Nuts counted for sale. Large: mudi x 200 + loose nuts. Small: mudi x 100 + half the loose small nuts (rounded down). Mudi-method harvests only; ton-method harvests use weight (t). The two are never summed.' },
     { item: 'Loose nuts', detail: 'Single nuts counted outside whole mudi, per grade (Large / Small).' },
     { item: 'Harvest date vs sale date', detail: 'Harvests are listed by harvest date. Revenue is counted on the sale date, net of transport cost, so a harvest sold next year counts as next year revenue.' },
     { item: 'Expected vs actual revenue', detail: 'Actual = quantity x sale rate (gross) less transport (net). Expected = quantity x the owner market rate on the sale date (or today, for unsold harvests).' },
@@ -196,7 +196,7 @@ function summarySheet(data: YearData): Sheet {
   const rows = data.farms.map((f) => line(f.name, [f], f.id))
   const allRow = line('All farms', data.farms, data.farms.length === 1 ? data.farms[0].id : 'all')
   if (data.farms.length === 0) allRow.note = 'No data for this year'
-  rows.push(allRow)
+  if (data.farms.length !== 1) rows.push(allRow)
   return { name: 'Summary', columns, rows }
 }
 
@@ -363,24 +363,25 @@ function npkSheet(data: YearData): Sheet {
 }
 
 function mandiSheet(data: YearData): Sheet {
-  const g = new Map<string, { market: string; commodity: string; month: string; total: number; n: number }>()
+  const g = new Map<string, { market: string; commodity: string; variety: string | null; month: string; total: number; n: number }>()
   for (const m of data.mandi) {
     const p = num(m.modal_price)
     if (p === null) continue
-    const key = `${m.market}|${m.commodity}|${ym(m.arrival_date)}`
-    const x = g.get(key) ?? { market: String(m.market), commodity: String(m.commodity), month: ym(m.arrival_date), total: 0, n: 0 }
+    const key = `${m.market}|${m.commodity}|${m.variety ?? ''}|${ym(m.arrival_date)}`
+    const x = g.get(key) ?? { market: String(m.market), commodity: String(m.commodity), variety: txt(m.variety), month: ym(m.arrival_date), total: 0, n: 0 }
     x.total += p
     x.n += 1
     g.set(key, x)
   }
   const rows = [...g.values()]
-    .sort((a, b) => a.market.localeCompare(b.market) || a.commodity.localeCompare(b.commodity) || a.month.localeCompare(b.month))
-    .map((x) => ({ market: x.market, commodity: x.commodity, month: x.month, avg_modal: r2(x.total / x.n) }))
+    .sort((a, b) => a.market.localeCompare(b.market) || a.commodity.localeCompare(b.commodity) || (a.variety ?? '').localeCompare(b.variety ?? '') || a.month.localeCompare(b.month))
+    .map((x) => ({ market: x.market, commodity: x.commodity, variety: x.variety, month: x.month, avg_modal: r2(x.total / x.n) }))
   return {
     name: 'Mandi prices (monthly)',
     columns: [
       col('market', 'Market'),
       col('commodity', 'Commodity'),
+      col('variety', 'Variety'),
       col('month', 'Month'),
       col('avg_modal', 'Avg modal price (₹/quintal)', 'number'),
     ],

@@ -4,7 +4,7 @@ const cell = (v: string | number | null, numeric: boolean): string => {
   if (v === null || v === undefined) return ''
   let s = String(v)
   // Formula-injection guard: text cells that a spreadsheet would evaluate get a leading apostrophe.
-  if (!numeric && typeof v === 'string' && /^[=+\-@]/.test(s)) s = `'${s}`
+  if (!numeric && typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 

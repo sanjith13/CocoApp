@@ -4,7 +4,7 @@ import { loadYearData } from '@/lib/export/load'
 import { buildYearSheets } from '@/lib/export/sheets'
 import { sheetsToXlsx } from '@/lib/export/xlsx'
 import { yearReportPdf } from '@/lib/export/pdf'
-import { download, slug, text, XLSX_TYPE } from '@/lib/export/http'
+import { download, farmFileSlug, text, XLSX_TYPE } from '@/lib/export/http'
 
 export const maxDuration = 60
 
@@ -28,7 +28,7 @@ export async function GET(request: Request) {
   if (farm !== 'all' && d.farms.length === 0) return text(404, 'Farm not found')
 
   const sheets = buildYearSheets(d)
-  const name = farm === 'all' ? 'all' : slug(d.farms[0]?.name)
+  const name = farm === 'all' ? 'all' : farmFileSlug(d.farms[0])
   if (format === 'pdf') {
     try {
       const pdf = await yearReportPdf(sheets, { farmLabel: d.meta.farmLabel, year, generatedAt: d.meta.generatedAt })

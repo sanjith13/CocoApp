@@ -67,10 +67,13 @@ describe('buildYearSheets', () => {
       'Market rates (monthly)',
     ])
     const withMandi = buildYearSheets(
-      base({ mandi: [{ arrival_date: '2026-02-03', market: 'Pollachi', commodity: 'Coconut', modal_price: '3000' }] }),
+      base({ mandi: [{ arrival_date: '2026-02-03', market: 'Pollachi', commodity: 'Coconut', variety: 'Other', modal_price: '3000' }, { arrival_date: '2026-02-04', market: 'Pollachi', commodity: 'Coconut', variety: 'Tender', modal_price: '5000' }] }),
     )
     expect(withMandi.at(-1)!.name).toBe('Mandi prices (monthly)')
-    expect(withMandi.at(-1)!.rows).toEqual([{ market: 'Pollachi', commodity: 'Coconut', month: '2026-02', avg_modal: 3000 }])
+    expect(withMandi.at(-1)!.rows).toEqual([
+      { market: 'Pollachi', commodity: 'Coconut', variety: 'Other', month: '2026-02', avg_modal: 3000 },
+      { market: 'Pollachi', commodity: 'Coconut', variety: 'Tender', month: '2026-02', avg_modal: 5000 },
+    ])
   })
 
   it('empty year gives valid sheets with headers and a No data summary note', () => {
@@ -352,5 +355,25 @@ describe('geminiPrompt', () => {
     for (const t of ['2026', 'North', '5 acres', '100 trees', 'Summary', 'Harvests', 'NPK vs target', 'Tamil Nadu', 'assumptions', '5 concrete actions']) {
       expect(p).toContain(t)
     }
+  })
+})
+
+describe('geminiPrompt acreage', () => {
+  it('omits acreage text when null or NaN', () => {
+    for (const acreage of [null, NaN]) {
+      const p = geminiPrompt({ year: 2026, farms: [{ name: 'North', acreage, trees: 100 }] })
+      expect(p).toContain('- North: 100 trees')
+      expect(p).not.toContain('acres')
+      expect(p).not.toContain('NaN')
+    }
+  })
+})
+
+describe('Summary all-farms row', () => {
+  it('is omitted for a single farm and kept for several or none', () => {
+    const rows = (farms: YearData['farms']) => buildYearSheets(base({ farms })).find((s) => s.name === 'Summary')!.rows.map((r) => r.farm)
+    expect(rows([{ id: F1, name: 'North', acreage: '5', trees: 100, active: true }])).toEqual(['North'])
+    expect(rows(base().farms)).toEqual(['North', 'South', 'All farms'])
+    expect(rows([])).toEqual(['All farms'])
   })
 })

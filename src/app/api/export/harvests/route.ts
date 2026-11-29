@@ -4,7 +4,7 @@ import { loadHarvests } from '@/lib/export/load'
 import { harvestSheet } from '@/lib/export/sheets'
 import { sheetsToXlsx } from '@/lib/export/xlsx'
 import { toCsv } from '@/lib/export/csv'
-import { download, slug, text, XLSX_TYPE } from '@/lib/export/http'
+import { download, farmFileSlug, text, XLSX_TYPE } from '@/lib/export/http'
 import { todayIST } from '@/lib/domain/dates'
 
 export const maxDuration = 60
@@ -39,7 +39,7 @@ export async function GET(request: Request) {
   if (farm !== 'all') {
     const { data: f } = await supabase.from('farms').select('id, name').eq('id', farm).maybeSingle()
     if (!f) return text(404, 'Farm not found')
-    farmSlug = slug((f as { name: string }).name)
+    farmSlug = farmFileSlug(f as { id: string; name: string })
   }
 
   const sheet = harvestSheet(await loadHarvests(supabase, { from, to, farm, unsold }))

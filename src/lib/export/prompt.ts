@@ -1,9 +1,9 @@
 const trim = (n: number) => String(Number(n.toFixed(2)))
 
 /** Copyable analysis prompt for the yearly workbook (English). */
-export function geminiPrompt(p: { year: number; farms: { name: string; acreage: number; trees: number }[] }): string {
+export function geminiPrompt(p: { year: number; farms: { name: string; acreage: number | null; trees: number }[] }): string {
   const farms = p.farms.length
-    ? p.farms.map((f) => `- ${f.name}: ${trim(f.acreage)} acres, ${f.trees} trees`).join('\n')
+    ? p.farms.map((f) => `- ${f.name}: ${f.acreage !== null && Number.isFinite(f.acreage) ? `${trim(f.acreage)} acres, ` : ''}${f.trees} trees`).join('\n')
     : '- (no farms)'
   return `You are an agronomy and farm-finance analyst for a coconut farm in Tamil Nadu, India.
 

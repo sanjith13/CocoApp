@@ -99,7 +99,7 @@ async function YearReport({ farm, year, currentYear, hrefFor }: { farm: string |
   const farms = await Promise.all(
     (rows ?? []).map(async (f) => {
       const r = await supabase.rpc('tree_count_on', { p_farm: f.id, p_date: date })
-      return { name: f.name, acreage: Number(f.acreage), trees: Number(r.data ?? 0) }
+      return { name: f.name, acreage: Number.isFinite(Number(f.acreage)) && f.acreage !== null ? Number(f.acreage) : null, trees: Number(r.data ?? 0) }
     }),
   )
   const years = [currentYear, currentYear - 1, currentYear - 2]
