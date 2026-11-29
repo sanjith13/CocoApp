@@ -17,6 +17,8 @@ import {
 import { MoneyPanel, type MoneyPatch, type MoneyPeriod } from '@/components/dashboard/MoneyPanel'
 import { parseYear, type RankSort } from '@/lib/domain/money'
 import { todayIST } from '@/lib/domain/dates'
+import { YearDownloads } from '@/components/export/YearDownloads'
+import { geminiPrompt } from '@/lib/export/prompt'
 
 type SP = { farm?: string; tab?: string; unit?: string; year?: string; sort?: string; period?: string }
 
@@ -38,7 +40,7 @@ function href(sp: Cur) {
   if (sp.farm) p.set('farm', sp.farm)
   p.set('tab', sp.tab)
   if (sp.tab === 'production') p.set('unit', sp.unit)
-  if (sp.tab === 'money' || sp.tab === 'fertilizer' || sp.tab === 'market') p.set('year', String(sp.year))
+  p.set('year', String(sp.year))
   if (sp.tab === 'money') {
     p.set('sort', sp.sort)
     p.set('period', sp.period)
@@ -87,6 +89,35 @@ async function Kpis({ farm }: { farm: string | null }) {
   )
 }
 
+async function YearReport({ farm, year, currentYear, hrefFor }: { farm: string | null; year: number; currentYear: number; hrefFor: (y: number) => string }) {
+  const supabase = await createServerClient()
+  let q = supabase.from('farms').select('id, name, acreage')
+  q = farm ? q.eq('id', farm) : q.eq('active', true)
+  const { data: rows } = await q.order('name')
+  const end = `${year}-12-31`
+  const date = todayIST() < end ? todayIST() : end
+  const farms = await Promise.all(
+    (rows ?? []).map(async (f) => {
+      const r = await supabase.rpc('tree_count_on', { p_farm: f.id, p_date: date })
+      return { name: f.name, acreage: Number.isFinite(Number(f.acreage)) && f.acreage !== null ? Number(f.acreage) : null, trees: Number(r.data ?? 0) }
+    }),
+  )
+  const years = [currentYear, currentYear - 1, currentYear - 2]
+  if (!years.includes(year)) years.push(year)
+  return (
+    <div className="space-y-2">
+      <nav aria-label="Year" className="flex gap-2 overflow-x-auto">
+        {years.map((y) => (
+          <Link key={y} href={hrefFor(y)} className={pill(y === year)}>
+            {y}
+          </Link>
+        ))}
+      </nav>
+      <YearDownloads year={year} farm={farm} prompt={geminiPrompt({ year, farms })} />
+    </div>
+  )
+}
+
 async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams
   const supabase = await createServerClient()
@@ -113,6 +144,7 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
   const marketHref = (y: number) => href({ ...cur, tab: 'market', year: y })
   const fertHref = (y: number) => href({ ...cur, tab: 'fertilizer', year: y })
   const moneyHref = (patch: MoneyPatch) => href({ ...cur, tab: 'money', ...patch })
+  const yearHref = (y: number) => href({ ...cur, year: y })
   const fallback = <Loading />
   return (
     <div className="space-y-4">
@@ -128,6 +160,9 @@ async function Body({ searchParams }: { searchParams: Promise<SP> }) {
       </nav>
       <Suspense fallback={fallback}>
         <Kpis farm={farm} />
+      </Suspense>
+      <Suspense key={`yr-${farm}-${year}`} fallback={fallback}>
+        <YearReport farm={farm} year={year} currentYear={currentYear} hrefFor={yearHref} />
       </Suspense>
       <nav aria-label="Panels" className="-mx-4 flex gap-2 overflow-x-auto px-4">
         {TABS.map(([t, label]) => (

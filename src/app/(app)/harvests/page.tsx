@@ -5,13 +5,22 @@ import Link from 'next/link'
 import { createServerClient } from '@/lib/supabase/server'
 import { Card } from '@/components/ui/card'
 import { formatINR, formatPct } from '@/lib/domain/format'
+import { HarvestDownloads } from '@/components/export/HarvestDownloads'
+import { parseYear } from '@/lib/domain/money'
+import { todayIST } from '@/lib/domain/dates'
 
-async function HarvestList({ unsold }: { unsold: boolean }) {
+type SP = { unsold?: string | string[]; year?: string | string[]; farm?: string | string[] }
+const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+async function HarvestList({ unsold, year, farm }: { unsold: boolean; year: number | null; farm: string | null }) {
   const supabase = await createServerClient()
   let query = supabase
     .from('harvest_stats')
     .select('id, farm_id, harvest_date, method, quantity, unit, sale_id, net_revenue, estimated_revenue, change_pct')
   if (unsold) query = query.is('sale_id', null)
+  if (year) query = query.gte('harvest_date', `${year}-01-01`).lte('harvest_date', `${year}-12-31`)
+  if (farm) query = query.eq('farm_id', farm)
   const [{ data: rows, error }, { data: farms }] = await Promise.all([
     query.order('harvest_date', { ascending: false }).limit(100),
     supabase.from('farms').select('id, name'),
@@ -62,20 +71,36 @@ async function HarvestList({ unsold }: { unsold: boolean }) {
   )
 }
 
-async function Filtered({ searchParams }: { searchParams: Promise<{ unsold?: string | string[] }> }) {
-  const { unsold } = await searchParams
-  const on = (Array.isArray(unsold) ? unsold[0] : unsold) === '1'
+async function Filtered({ searchParams }: { searchParams: Promise<SP> }) {
+  const sp = await searchParams
+  const on = first(sp.unsold) === '1'
+  const currentYear = Number(todayIST().slice(0, 4))
+  const year = parseYear(first(sp.year), currentYear)
+  const supabase = await createServerClient()
+  const { data: farms } = await supabase.from('farms').select('id, name').order('name')
+  const rawFarm = first(sp.farm)
+  const farm = rawFarm && UUID.test(rawFarm) && (farms ?? []).some((f) => f.id === rawFarm) ? rawFarm : null
+  // The list is only narrowed when the user explicitly picked a year or farm.
+  const filterYear = first(sp.year) ? year : null
+  const toggle = new URLSearchParams()
+  if (first(sp.year)) toggle.set('year', String(year))
+  if (farm) toggle.set('farm', farm)
+  if (!on) toggle.set('unsold', '1')
+  const toggleHref = toggle.size ? `/harvests?${toggle}` : '/harvests'
+  const years = Array.from({ length: 6 }, (_, i) => currentYear - i)
+  if (!years.includes(year)) years.push(year)
   return (
     <>
-      <Link href={on ? '/harvests' : '/harvests?unsold=1'} className="inline-block text-sm underline">
+      <HarvestDownloads year={year} years={years} farm={farm} farms={farms ?? []} unsold={on} />
+      <Link href={toggleHref} className="inline-block text-sm underline">
         {on ? <T>Show all</T> : <T>Unsold only</T>}
       </Link>
-      <HarvestList unsold={on} />
+      <HarvestList unsold={on} year={filterYear} farm={farm} />
     </>
   )
 }
 
-export default function Page({ searchParams }: { searchParams: Promise<{ unsold?: string | string[] }> }) {
+export default function Page({ searchParams }: { searchParams: Promise<SP> }) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
