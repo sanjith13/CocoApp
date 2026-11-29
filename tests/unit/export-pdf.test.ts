@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { yearReportPdf, splitScriptRuns, capRows, plainDigits } from '@/lib/export/pdf'
+import { yearReportPdf, splitScriptRuns, capRows, plainDigits, pdfTextRuns } from '@/lib/export/pdf'
 import type { Sheet } from '@/lib/export/sheets'
 
 const sheets: Sheet[] = [
@@ -49,5 +49,13 @@ describe('rupee and subscripts', () => {
   })
   it('replaces subscript digits', () => {
     expect(plainDigits('N, P₂O₅ and K₂O ₀₉')).toBe('N, P2O5 and K2O 09')
+  })
+})
+
+describe('pdfTextRuns', () => {
+  it('has no subscript digits in rendered text', () => {
+    const out = pdfTextRuns('N, P₂O₅ and K₂O').map((r) => r.text).join('')
+    expect(out).toContain('P2O5')
+    expect(out).not.toMatch(/[₀-₉]/)
   })
 })

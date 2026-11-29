@@ -25,7 +25,8 @@ const s = StyleSheet.create({
   p: { marginBottom: 3 },
 })
 
-const fmt = (v: Cell | undefined, type: string): string => {
+const fmt = (v: Cell | undefined, type: string): string => plainDigits(fmtRaw(v, type))
+const fmtRaw = (v: Cell | undefined, type: string): string => {
   if (v === null || v === undefined || v === '') return ''
   if (type === 'number' && typeof v === 'number') return v.toLocaleString('en-IN', { maximumFractionDigits: 2 })
   return String(v)
@@ -56,14 +57,18 @@ export function splitScriptRuns(text: string): { text: string; tamil: boolean }[
   return runs
 }
 
+/** Text runs exactly as rendered in the PDF (subscripts normalised, scripts split). */
+export const pdfTextRuns = (raw: string) => splitScriptRuns(plainDigits(raw))
+
 export function capRows<T>(rows: T[], max: number): { rows: T[]; more: number } {
   return { rows: rows.slice(0, max), more: Math.max(0, rows.length - max) }
 }
 
 /** Children for a <Text>: plain string unless it has Tamil, then nested runs with the right font each. */
-function runs(v: string) {
+function runs(raw: string) {
+  const v = plainDigits(raw)
   if (!TAMIL.test(v)) return v
-  return splitScriptRuns(v).map((r, i) => (
+  return pdfTextRuns(raw).map((r, i) => (
     <Text key={i} style={{ fontFamily: r.tamil ? 'NotoSansTamil' : 'Helvetica' }}>{r.text}</Text>
   ))
 }
